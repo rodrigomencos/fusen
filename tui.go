@@ -81,11 +81,13 @@ type tui struct {
 	gfx   *kitty // nil when the terminal draws no pictures
 	away  bool   // the terminal is with an editor, or closing: draw no pictures
 
-	notes  map[string]Note
-	layout map[string]Rect
-	order  []string // back to front
-	sig    string
-	flash  map[string]time.Time // notes that just changed on disk, until when to show it
+	notes   map[string]Note
+	layout  map[string]Rect
+	folders map[string]bool
+	here    string   // the folder on show, or "" for the top of the board
+	order   []string // back to front
+	sig     string
+	flash   map[string]time.Time // notes that just changed on disk, until when to show it
 
 	w, h   int
 	cam    point // canvas cell at the top-left of the screen
@@ -156,18 +158,36 @@ func (m *tui) reload(flash bool) error {
 			layout[m.drag.id] = r
 		}
 	}
-	m.notes, m.layout, m.sig = next, layout, sig
+	m.notes, m.layout, m.sig, m.folders = next, layout, sig, folderIDs(notes)
+	if !m.folders[m.here] {
+		m.here = ""
+	}
 	if !m.shown(m.sel) {
 		m.sel = ""
 	}
 	return nil
 }
 
-// shown reports whether a note is on the canvas. A finished task is put away
-// unless done ones are shown, it is waiting on the person, or it is open in the editor.
+// shown reports whether a note is on the canvas: it is in the folder on show,
+// and, if it is a finished task, done ones are shown, it is waiting on the
+// person, or it is open in the editor.
 func (m *tui) shown(id string) bool {
 	n, ok := m.notes[id]
-	return ok && (m.done || !n.finished() || n.NeedsMe || (m.ed != nil && m.ed.id == id))
+	return ok && home(n, m.folders) == m.here && (m.done || !n.finished() || n.NeedsMe || (m.ed != nil && m.ed.id == id))
+}
+
+// open shows a folder's canvas, or the top of the board with "". Coming back
+// up selects the folder that was open.
+func (m *tui) open(id string) {
+	m.sel = ""
+	if id == "" {
+		m.sel = m.here
+	}
+	m.here = id
+	m.fit()
+	if m.sel != "" {
+		m.reveal(m.sel)
+	}
 }
 
 // onCanvas is the notes on the canvas, back to front.
@@ -459,10 +479,13 @@ func (m *tui) key(msg tea.KeyMsg) tea.Cmd {
 	case "/":
 		m.mode = modeFilter
 	case "esc":
-		if m.filter != "" {
+		switch {
+		case m.filter != "":
 			m.filter = ""
-		} else {
+		case m.sel != "":
 			m.sel = ""
+		case m.here != "":
+			m.open("")
 		}
 	case "i":
 		m.nextWaiting()
@@ -486,6 +509,10 @@ func (m *tui) key(msg tea.KeyMsg) tea.Cmd {
 	}
 	switch k {
 	case "enter", "e":
+		if k == "enter" && n.isFolder() {
+			m.open(n.ID)
+			return nil
+		}
 		return m.openEditor(n, point{})
 	case "E":
 		m.leave()
@@ -495,6 +522,10 @@ func (m *tui) key(msg tea.KeyMsg) tea.Cmd {
 	case "r":
 		m.mode = modeReply
 	case "t":
+		if n.isFolder() {
+			m.say("A folder is not a task. Enter opens it.")
+			return nil
+		}
 		// Not a task, then ready, then done, and round again.
 		next := map[string]string{"": "ready", "done": ""}[n.Task]
 		if n.Task != "" && n.Task != "done" {
@@ -540,7 +571,11 @@ func (m *tui) nextWaiting() {
 		return
 	}
 	slices.Sort(ids)
-	m.sel = ids[(slices.Index(ids, m.sel)+1)%len(ids)]
+	next := ids[(slices.Index(ids, m.sel)+1)%len(ids)]
+	if h := home(m.notes[next], m.folders); h != m.here {
+		m.open(h)
+	}
+	m.sel = next
 	m.raise(m.sel)
 	m.reveal(m.sel)
 }
@@ -652,6 +687,10 @@ func (m *tui) mouse(e tea.MouseMsg) tea.Cmd {
 		}
 		m.sel = id
 		m.raise(id)
+		if again && m.notes[id].isFolder() {
+			m.open(id)
+			return nil
+		}
 		if again {
 			return m.openEditor(m.notes[id], point{})
 		}
@@ -827,7 +866,7 @@ func (m *tui) saveEditor() {
 			m.report(err)
 			return
 		}
-		n.ID = id
+		n.ID, n.Folder = id, m.here
 		m.layout[id] = Rect{float64(ed.at.x) * cellPxW, float64(ed.at.y) * cellPxH, 304, 216}
 		m.savePlace(id)
 	}
@@ -918,8 +957,11 @@ func (m *tui) drawer(w, h int) string {
 }
 
 func (m *tui) statusBar() string {
-	shown := len(m.onCanvas())
-	left := fmt.Sprintf(" %s  %d notes", filepath.Base(m.store.root()), shown)
+	shown, where := len(m.onCanvas()), filepath.Base(m.store.root())
+	if m.here != "" {
+		where += " › " + cmp.Or(m.notes[m.here].Title, m.here)
+	}
+	left := fmt.Sprintf(" %s  %d notes", where, shown)
 	if shown == 1 {
 		left = strings.TrimSuffix(left, "s")
 	}
@@ -951,8 +993,12 @@ func (m *tui) statusBar() string {
 		right, loud = m.status, true
 	case m.mode == modeEdit:
 		right = "ctrl+s save  esc cancel  tab next field"
+	case m.sel != "" && m.notes[m.sel].isFolder():
+		right = "enter open  e edit  c color  d delete  E $EDITOR  shift+arrows move  ctrl+arrows resize"
 	case m.sel != "":
 		right = "e edit  r reply  t task  c color  d delete  1-9 tick  E $EDITOR  shift+arrows move  ctrl+arrows resize"
+	case m.here != "":
+		right = "esc up  n new  tab select  arrows pan  / filter  f fit  D done  q quit"
 	}
 	right, _ = cut(right, max(m.w-uniseg.StringWidth(left)-3, 0))
 	gap := strings.Repeat(" ", max(m.w-uniseg.StringWidth(left)-uniseg.StringWidth(right)-1, 1))
