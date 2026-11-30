@@ -74,6 +74,9 @@ not go in folders.
     fusen mkdir "Crew feed" "what it is for, and what done looks like"
     fusen add "Title" "text" --folder crew-feed
     fusen mv <id>... crew-feed        put notes in a folder; / takes them out
+    fusen mv --label crew-feed crew-feed
+                                      every note with a label; then fusen tidy
+                                      closes the holes they left
     fusen plan - --folder crew-feed   every task of a plan in one folder
 
 - Reuse a folder before you make one. --folder takes a folder's id or title,

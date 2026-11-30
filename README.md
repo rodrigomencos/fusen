@@ -17,6 +17,7 @@ A board of sticky notes that lives in your project, kept by you and your agents.
 | A stuck agent guesses, or stops without telling you. | It parks the task on a question and waits. The note shows "needs you" on your canvas, and your reply hands the task back. |
 | You can't tell what your agents are doing right now. | One canvas shows every note and task, who holds what, and what is waiting on you. It updates within half a second of an agent writing. |
 | You have to ask each agent what changed while you were away. | `fusen log --new` lists what changed since you, or that agent, last looked. |
+| A busy board turns into a wall of notes nobody can scan. | Folders gather one project or theme each. The top of the board shows a folder as one card, with what it holds and whether anything in it needs you. |
 | Shared context lives in a hosted tool, away from the code. | Notes are Markdown files in `.fusen/notes/`. They diff in git and travel with the repo. |
 | Each agent tool needs its own integration. | Anything that can run a command or edit a file can use it. One skill teaches Claude Code and Codex the habits. |
 
@@ -58,8 +59,8 @@ From the command line:
 
 ```sh
 fusen add "Deploy to staging" "make deploy ENV=staging" --label how-to
-fusen ls
-fusen ls --sort newest              # or oldest, changed, title
+fusen ls                            # folders, and the open notes in none
+fusen ls --sort newest              # or oldest, changed, title; --all adds finished tasks
 fusen read deploy-to-staging
 fusen edit deploy-to-staging "Check /healthz after." --append
 fusen edit deploy-to-staging        # opens it in $EDITOR
@@ -78,6 +79,47 @@ color: yellow
 - [x] Tag the build
 - [ ] Smoke test checkout
 ```
+
+## Folders
+
+A folder gathers the notes and tasks of one project or theme: "Crew feed",
+"Security", "New ideas". It is a note too, with `kind: folder`, and its text
+says what the folder is for and where the work stands. A note goes in it with
+`folder: <id>` in its front matter. A note is in one folder at most, folders do
+not go in folders, and labels stay for what cuts across folders.
+
+```sh
+fusen mkdir "Security" "Fixes for findings from security reviews"
+fusen add "Rotate the S3 keys" --folder security --task
+fusen mv fix-acl audit-uploads security   # / takes them back out
+fusen mv --label crew-feed crew-feed      # a whole label at once
+fusen ls                                  # folders first, each with what it holds
+fusen ls security                         # what one folder holds
+fusen tidy                                # close the holes moved notes left
+```
+
+```
+$ fusen ls
+ID          TITLE         BY      UPDATED           TASK                               LABELS
+crew-feed   Crew feed     claude  2026-11-30 13:32  folder: 1 open, 1 note, 40 done
+security    Security      claude  2026-11-30 13:30  folder: 1 needs you, 5 open
+loose-idea  Loose idea    alex    2026-11-30 12:02
+
+fusen ls <folder> lists what a folder holds
+```
+
+On the canvas a folder is a card with a tab. **Open** it, or double-click it,
+for its own canvas; the name at the top left, Escape or the back button take you
+back. New notes go in the folder on show, and the editor moves a note to
+another one. From the top, **List**, **Done** and the filter cover every
+folder, and "needs you" goes into whichever folder the question is in. In the
+terminal, enter opens the selected folder and esc goes back up.
+
+`--folder` works on `add`, `plan`, `tasks` and `claim`, and takes a folder's id
+or title. A name that is not a folder is refused with the list of folders, so
+an agent reuses one instead of starting a near-duplicate. A task added with
+`--needs` goes in the folder of the task it needs. `FUSEN_FOLDER` sets the
+folder for `add`, `plan` and `claim`, for an agent that works in one folder.
 
 ## Agents
 
@@ -107,14 +149,14 @@ fusen done <id> "what was done"
 fusen cancel <id> "why"      # nobody should do it any more
 fusen tasks                  # open tasks and who holds them
 fusen tasks --done           # finished ones, latest first
-fusen tasks --state blocked  # or narrow by --for NAME, --label L
+fusen tasks --state blocked  # or narrow by --for NAME, --label L, --folder F
 ```
 
 ```
-ID                           STATE                                   WHO     TITLE
-cap-on-collected-perks       blocked: needs_input                    claude  Cap on collected perks
-rate-limit-the-checkout-api  claimed until 13:25                     claude  Rate limit the checkout API
-review-the-rate-limiter      waiting on rate-limit-the-checkout-api  codex   Review the rate limiter
+ID                           STATE                                   WHO     FOLDER    TITLE
+cap-on-collected-perks       blocked: needs_input                    claude  perks     Cap on collected perks
+rate-limit-the-checkout-api  claimed until 13:25                     claude  checkout  Rate limit the checkout API
+review-the-rate-limiter      waiting on rate-limit-the-checkout-api  codex   checkout  Review the rate limiter
 ```
 
 Two agents claiming the same task at the same moment get one winner. The other
@@ -195,9 +237,9 @@ Done tasks are put away here too. Press `D` to show or hide them:
 
 | Path | What it is | Commit it? |
 |---|---|---|
-| `notes/*.md` | The notes. A finished task also records when, as `finished:` | Yes |
+| `notes/*.md` | The notes, folders among them. A finished task also records when, as `finished:` | Yes |
 | `layout.json` | Where notes sit on the canvas | Your choice |
-| `README.md` | The format, for agents reading the directory | Yes |
+| `README.md` | The format, for agents reading the directory. `fusen init` refreshes it | Yes |
 | `.local/` | This machine's change log, bookmarks and lock | No (ignored) |
 
 ## Status
