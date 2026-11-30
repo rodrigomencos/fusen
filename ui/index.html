@@ -35,7 +35,12 @@ select { font: inherit; color: inherit; border: 1px solid var(--line); backgroun
   padding: 7px 8px 7px 14px; background: var(--bar); backdrop-filter: blur(10px); border: 1px solid var(--line);
   border-radius: 12px; box-shadow: var(--shadow);
 }
+#crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; }
 #name { font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#up { flex: none; border: 0; background: none; padding: 0; font-weight: 650; color: var(--accent); }
+#up:hover { text-decoration: underline; }
+#crumbs .sep { color: var(--muted); }
+#crumbs [hidden] { display: none; }
 #count, #status { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
 #status.off { color: var(--accent); }
 #q { flex: 1; min-width: 60px; max-width: 280px; margin-left: auto; padding: 4px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); }
@@ -49,7 +54,7 @@ select { font: inherit; color: inherit; border: 1px solid var(--line); backgroun
 .bump { animation: bump .9s ease-out; }
 @keyframes bump { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 @media (prefers-reduced-motion: reduce) { .bump { animation: none; } }
-@media (max-width: 640px) { #count, #fit { display: none; } }
+@media (max-width: 640px) { #count, #fit, #new-folder { display: none; } }
 
 #panel {
   position: fixed; z-index: 9; top: 64px; right: 12px; bottom: 12px; width: 360px; display: flex; flex-direction: column;
@@ -120,6 +125,11 @@ body.moving #viewport { cursor: grabbing; }
 .chips { display: flex; gap: 4px; margin-left: auto; overflow: hidden; }
 .chip { border: 1px solid color-mix(in srgb, var(--c) 40%, var(--line)); border-radius: 99px; padding: 0 7px; white-space: nowrap; }
 .grip { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+/* A folder is a card with a tab, and opens onto a canvas of its own. */
+.note.folder { overflow: visible; border-top-left-radius: 0; }
+.note.folder::before { content: ""; position: absolute; left: -1px; top: -12px; width: min(42%, 120px); height: 8px; border-radius: 7px 7px 0 0; background: var(--c); }
+.note.folder:not([data-color]), .note.folder[data-color=""] { --c: var(--muted); }
+.head .open { font-size: 12px; padding: 1px 9px; }
 .grip::after { content: ""; position: absolute; right: 4px; bottom: 4px; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); opacity: .5; }
 
 .md > :first-child { margin-top: 0; } .md > :last-child { margin-bottom: 0; }
@@ -146,7 +156,7 @@ body.moving #viewport { cursor: grabbing; }
 .reply input { flex: 1; min-width: 0; padding: 3px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); font-size: 13px; }
 .reply button { font-size: 12.5px; padding: 2px 9px; }
 #you { color: #fff; background: var(--accent); border-color: var(--accent); font-weight: 600; }
-.e-task { border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 3px 4px; font-size: 12.5px; }
+.e-task, .e-folder { border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 3px 4px; font-size: 12.5px; min-width: 0; }
 .wedo { margin-top: 10px; }
 .wedo:first-child { margin-top: 2px; }
 .wedo-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 650; color: var(--muted); }
@@ -155,7 +165,7 @@ body.moving #viewport { cursor: grabbing; }
 .md li.section { list-style: none; margin: 9px 0 3px -20px; font-weight: 650; }
 .md li.section:first-child { margin-top: 0; }
 
-.note.editing { min-width: 420px; min-height: 336px; padding: 10px; gap: 7px; z-index: 100000 !important; }
+.note.editing { min-width: 420px; min-height: 370px; padding: 10px; gap: 7px; z-index: 100000 !important; }
 .note.editing input, .note.editing textarea { width: 100%; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 5px 8px; }
 .e-title { font-weight: 650; }
 .e-body { flex: 1; min-height: 120px; resize: none; font: 12.5px/1.5 var(--mono); }
@@ -169,7 +179,7 @@ body.moving #viewport { cursor: grabbing; }
 </head>
 <body>
 <header id="bar">
-  <span id="name"></span>
+  <span id="crumbs"><button id="up" hidden title="Back to the top of the board"></button><span class="sep" hidden>›</span><span id="name"></span></span>
   <span id="count"></span>
   <span id="status"></span>
   <button id="you" hidden title="Show the next note waiting on you"></button>
@@ -179,6 +189,7 @@ body.moving #viewport { cursor: grabbing; }
     <button data-panel="done" aria-pressed="false" aria-controls="panel" title="Finished tasks, put away from the canvas">Done<span class="n" id="done-n">0</span></button>
   </span>
   <button id="fit" title="Show every note">Fit</button>
+  <button id="new-folder" title="A folder gathers the notes of one project or theme">New folder</button>
   <button id="new" class="primary">New note</button>
 </header>
 <main id="viewport"><div id="world"></div></main>
@@ -213,8 +224,17 @@ let layout = {};         // id -> {x, y, w, h}
 const els = new Map();   // id -> element
 let editor = null;       // {id, el, rev, color} while a note is open; id is null for a note not saved yet
 let moving = null;       // id of the note being dragged or resized
-let loaded = false, zTop = 1;
+let loaded = false, zTop = 1, boardName = '';
 let view = {x: 0, y: 0, z: 1};
+let here = '';           // the folder on show, or '' for the top of the board
+let views = {};          // folder -> where the camera was, so each folder keeps its own
+try { views = JSON.parse(localStorage.getItem('views')) || {}; } catch {}
+
+// A folder holds the notes that name it. A note naming a folder that is not
+// there stays at the top, so nothing is hidden by a typo.
+const isFolder = n => n?.kind === 'folder';
+const homeOf = n => !isFolder(n) && isFolder(notes.get(n.folder)) ? n.folder : '';
+const titleOf = id => notes.get(id)?.title || id;
 
 // How the person likes the board shown, kept in this browser only.
 // panel: '' closed, 'open' the list of what is still open, 'done' the finished tasks.
@@ -351,13 +371,13 @@ function load() {
 }
 
 function apply(state) {
-  document.title = state.name + ' · fusen';
-  $('#name').textContent = state.name;
-  $('#name').title = state.root;
+  boardName = state.name;
+  $('#up').textContent = state.name;
+  $('#up').title = state.root;
   const seen = new Set(), finishing = [], before = new Map(notes);
   // Every note first, so a card can say how the tasks it waits on are doing.
   for (const n of state.notes) notes.set(n.id, n);
-  const shown = (x, all) => JSON.stringify([x.rev, x.items, x.itemsError, x.state, x.needsMe, (x.needs || []).map(id => all.get(id)?.state)]);
+  const shown = (x, all) => JSON.stringify([x.rev, x.items, x.itemsError, x.state, x.needsMe, x.holds, (x.needs || []).map(id => all.get(id)?.state)]);
   for (const n of state.notes) {
     seen.add(n.id);
     const old = before.get(n.id);
@@ -387,14 +407,67 @@ function apply(state) {
   const waiting = [...notes.values()].filter(n => n.needsMe).length;
   $('#you').hidden = !waiting;
   $('#you').textContent = waiting === 1 ? '1 needs you' : waiting + ' need you';
+  if (!loaded || (here && !isFolder(notes.get(here)))) {
+    // The first look, or the folder on show was removed: go where the address says.
+    loaded = true;
+    return enter();
+  }
+  showCrumbs();
   applyFilter();
   if (finishing.length && !prefs.showDone) putAway(finishing);
-  if (!loaded) { loaded = true; if (!restoreView()) fit(); }
+}
+
+// ---------- Folders ----------
+
+// Opens a folder, or the top of the board with ''.
+async function go(id) {
+  if (id === here) return;
+  if (editor && !(await saveEditor())) return;
+  history.pushState(null, '', id ? '#' + encodeURIComponent(id) : location.pathname);
+  enter();
+}
+
+// Shows the folder the address names, where the camera last was in it.
+function enter() {
+  const want = decodeURIComponent(location.hash.slice(1));
+  here = isFolder(notes.get(want)) ? want : '';
+  if (want && !here) history.replaceState(null, '', location.pathname);
+  showCrumbs();
+  applyFilter();
+  if (!restoreView()) fit();
+}
+
+function showCrumbs() {
+  const name = here ? titleOf(here) : boardName;
+  $('#up').hidden = $('#crumbs .sep').hidden = !here;
+  $('#name').textContent = name;
+  $('#name').title = here ? notes.get(here).body : '';
+  $('#new-folder').hidden = !!here; // folders do not go in folders
+  document.title = (here ? name + ' · ' + boardName : name) + ' · fusen';
+}
+
+// What a folder holds, and whether anything in it is waiting on the person looking.
+function holdsRow(n) {
+  const h = n.holds || {}, chips = [], you = (h.needsMe || 0) + (n.needsMe ? 1 : 0);
+  if (you) chips.push(`<span class="chip you">${you === 1 ? 'needs you' : you + ' need you'}</span>`);
+  if (h.open) chips.push(`<span class="chip">${h.open} open</span>`);
+  if (h.notes) chips.push(`<span class="chip">${h.notes === 1 ? '1 note' : h.notes + ' notes'}</span>`);
+  if (h.done) chips.push(`<span class="chip">${h.done} done</span>`);
+  return `<div class="task-row">${chips.join('') || '<span class="chip">empty</span>'}</div>`;
+}
+
+// The folders a note can go in, for the editor.
+function folderSelect(n) {
+  const folders = [...notes.values()].filter(isFolder).sort((a, b) => titleOf(a.id).localeCompare(titleOf(b.id)));
+  if (!folders.length) return '';
+  const cur = homeOf(n);
+  return `<select class="e-folder" aria-label="Folder"><option value="">Not in a folder</option>${folders
+    .map(f => `<option value="${esc(f.id)}"${f.id === cur ? ' selected' : ''}>In ${esc(titleOf(f.id))}</option>`).join('')}</select>`;
 }
 
 // Tells the person where tasks went when they leave the canvas for the Done shelf.
 function putAway(list) {
-  list = list.filter(n => !n.needsMe); // those stay on the canvas until answered
+  list = list.filter(n => !n.needsMe && homeOf(n) === here); // those waiting stay on the canvas until answered
   if (!list.length) return;
   const btn = $('[data-panel=done]');
   btn.classList.remove('bump'); void btn.offsetWidth; btn.classList.add('bump');
@@ -441,14 +514,16 @@ function taskRow(n) {
 
 function paint(el, n) {
   const draft = el.querySelector('.reply input'), typing = draft && document.activeElement === draft;
+  const folder = isFolder(n);
   el.classList.remove('editing', 'stale');
-  el.classList.toggle('needs-me', !!n.needsMe);
+  el.classList.toggle('folder', folder);
+  el.classList.toggle('needs-me', !!n.needsMe || n.holds?.needsMe > 0);
   el.dataset.color = n.color || '';
   const asks = n.needsMe || n.state === 'blocked';
   el.innerHTML = `
-    <header class="head"><h2>${esc(n.title || n.id)}</h2><button class="edit">Edit</button></header>
-    ${taskRow(n)}
-    <div class="body md">${md(n.body) + wedoList(n) || '<p class="none">Empty note</p>'}</div>
+    <header class="head"><h2>${esc(n.title || n.id)}</h2><button class="edit">Edit</button>${folder ? '<button class="open" title="Open the folder (or double-click it)">Open</button>' : ''}</header>
+    ${folder ? holdsRow(n) : taskRow(n)}
+    <div class="body md">${md(n.body) + wedoList(n) || `<p class="none">${folder ? 'Edit it to say what this folder is for' : 'Empty note'}</p>`}</div>
     ${asks ? `<form class="reply"><input aria-label="Reply" placeholder="${n.state === 'blocked' ? 'Answer to unblock' : 'Reply'}"><button>Send</button></form>` : ''}
     <footer class="foot">
       <span class="meta">${n.by ? esc(n.by) + ' · ' : ''}<time datetime="${esc(n.updated)}">${ago(n.updated)}</time></span>
@@ -474,7 +549,7 @@ async function sendReply(form) {
   } catch (err) { report(err); }
 }
 
-// Brings the next note that is waiting on the person into the middle of the view.
+// Brings the next note that is waiting on the person into the middle of the view, in whichever folder it is.
 let lastShown = '';
 function showNextWaiting() {
   const ids = [...notes.values()].filter(n => n.needsMe).map(n => n.id).sort();
@@ -486,10 +561,13 @@ function showNextWaiting() {
 // How much of the canvas's right side the list covers.
 const covered = () => !$('#panel').hidden && innerWidth > 640 ? $('#panel').offsetWidth + 24 : 0;
 
-// Brings a note into the middle of the part of the canvas the list does not cover.
-function centerOn(id) {
+// Brings a note into the middle of the part of the canvas the list does not cover,
+// opening the folder it is in first.
+async function centerOn(id) {
+  const n = notes.get(id);
+  if (n && homeOf(n) !== here) await go(homeOf(n));
   const r = layout[id], el = els.get(id);
-  if (!r || !el) return;
+  if (!r || !el || !n || homeOf(n) !== here) return;
   view.x = (viewport.clientWidth - covered()) / 2 - (r.x + r.w / 2) * view.z;
   view.y = (viewport.clientHeight + 52) / 2 - (r.y + r.h / 2) * view.z;
   applyView();
@@ -503,17 +581,21 @@ function flash(el) {
 }
 
 function showEditor(el, n) {
+  const folder = isFolder(n);
   el.classList.add('editing');
   el.style.zIndex = ++zTop;
   el.innerHTML = `
-    <input class="e-title" value="${esc(n.title)}" placeholder="Title" aria-label="Title">
-    <textarea class="e-body" placeholder="Markdown" aria-label="Body" spellcheck="false">${esc(n.body)}</textarea>
+    <input class="e-title" value="${esc(n.title)}" placeholder="${folder ? 'Folder name, such as Security' : 'Title'}" aria-label="Title">
+    <textarea class="e-body" placeholder="${folder ? 'What this folder is for, where the work stands, what waits on whom' : 'Markdown'}" aria-label="Body" spellcheck="false">${esc(n.body)}</textarea>
     <input class="e-labels" value="${esc(n.labels.join(', '))}" placeholder="Labels, separated by commas" aria-label="Labels">
     <input class="e-wedo" value="${esc(n.wedo || '')}" placeholder="wedo list to show on the card (optional)" aria-label="wedo list">
-    <div class="e-row">
-      ${COLORS.map(c => `<button class="sw${c === editor.color ? ' on' : ''}" data-color="${c}" style="--s:var(--${c})" title="${c}" aria-label="${c}"></button>`).join('')}
+    ${folder ? '' : `<div class="e-row">
       <select class="e-task" aria-label="Task state">${[['', 'Not a task'], ['ready', 'Task: ready'], ['done', 'Task: done'], ['canceled', 'Task: canceled'], ...(['', 'ready', 'done', 'canceled'].includes(n.task || '') ? [] : [[n.task, 'Task: ' + n.task]])]
         .map(([v, t]) => `<option value="${esc(v)}"${v === (n.task || '') ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      ${folderSelect(n)}
+    </div>`}
+    <div class="e-row">
+      ${COLORS.map(c => `<button class="sw${c === editor.color ? ' on' : ''}" data-color="${c}" style="--s:var(--${c})" title="${c}" aria-label="${c}"></button>`).join('')}
       <span class="changed">Changed on disk</span><span class="grow"></span>
       ${editor.id === null ? '' : '<button class="del">Delete</button>'}<button class="cancel">Cancel</button><button class="save primary">Save</button>
     </div>`;
@@ -530,14 +612,15 @@ async function openEditor(id) {
 }
 
 // A new note has no file until it is saved, so its id comes from the title it ends up with.
-async function draftNote(x, y) {
+// It goes in the folder on show; kind 'folder' makes a folder instead.
+async function draftNote(x, y, kind = '') {
   if (editor && !(await saveEditor())) return;
   const el = document.createElement('article');
-  el.className = 'note';
+  el.className = 'note' + (kind ? ' folder' : '');
   Object.assign(el.style, {left: x + 'px', top: y + 'px', width: '340px', height: '300px'});
   world.append(el);
-  editor = {id: null, el, color: '', x: Math.round(x), y: Math.round(y)};
-  showEditor(el, {title: '', body: '', labels: [], wedo: ''});
+  editor = {id: null, el, color: '', kind, x: Math.round(x), y: Math.round(y)};
+  showEditor(el, {title: '', body: '', labels: [], wedo: '', kind, folder: here});
   el.querySelector('.e-title').focus();
 }
 
@@ -550,20 +633,25 @@ function closeEditor() {
 
 // Returns false when the note stays open, so the caller does not move on.
 async function saveEditor(overwrite) {
-  const {id, el, rev, color, x, y} = editor;
+  const {id, el, rev, color, kind, x, y} = editor;
+  const task = el.querySelector('.e-task'), where = el.querySelector('.e-folder');
   const body = {
     title: el.querySelector('.e-title').value.trim(),
     body: el.querySelector('.e-body').value,
     labels: el.querySelector('.e-labels').value.split(',').map(s => s.trim()).filter(Boolean),
     wedo: el.querySelector('.e-wedo').value.trim(),
-    task: el.querySelector('.e-task').value,
     color,
   };
+  if (task) body.task = task.value;
+  if (where) body.folder = where.value;
   try {
     if (id === null) {
-      await api('POST', '/api/notes', {...body, x, y});
+      const folder = kind ? '' : where ? where.value : here;
+      // Placed where it was drawn, unless it is going to another folder's canvas.
+      await api('POST', '/api/notes', {...body, kind, folder, ...(folder === here ? {x, y} : {})});
       closeEditor();
       await load();
+      if (folder !== here) hint(`"${body.title || 'Untitled'}" is in ${titleOf(folder) || 'the top of the board'}.`);
     } else {
       if (!overwrite) body.rev = rev;
       const saved = await api('PUT', notePath(id), body);
@@ -574,7 +662,8 @@ async function saveEditor(overwrite) {
       notes.set(id, saved);
       closeEditor();
       setStatus('');
-      if (!isDone(was) && isDone(saved) && !prefs.showDone) putAway([saved]);
+      if (homeOf(saved) !== homeOf(was)) hint(`Moved "${saved.title || id}" to ${homeOf(saved) ? titleOf(homeOf(saved)) : 'the top of the board'}.`);
+      else if (!isDone(was) && isDone(saved) && !prefs.showDone) putAway([saved]);
       return true;
     }
     setStatus('');
@@ -584,7 +673,7 @@ async function saveEditor(overwrite) {
 
 async function deleteNote(id) {
   const n = notes.get(id);
-  if (!confirm(`Delete "${n.title || id}"? This removes the file.`)) return;
+  if (!confirm(isFolder(n) ? `Delete the folder "${n.title || id}"? Only an empty folder can go.` : `Delete "${n.title || id}"? This removes the file.`)) return;
   try {
     await api('DELETE', notePath(id));
     editor = null;
@@ -609,12 +698,17 @@ async function onItem(box) {
 }
 
 const query = () => $('#q').value.trim().toLowerCase();
-const matches = (n, q) => !q || [n.id, n.title, n.by, n.body, n.wedo, ...n.labels, ...(n.items || []).map(i => i.text)].join('\n').toLowerCase().includes(q);
+const matchesOwn = (n, q) => [n.id, n.title, n.by, n.body, n.wedo, ...n.labels, ...(n.items || []).map(i => i.text)].join('\n').toLowerCase().includes(q);
+// A folder matches when anything in it does, so the filter finds what folders hide.
+const matches = (n, q) => !q || matchesOwn(n, q) || (isFolder(n) && [...notes.values()].some(m => homeOf(m) === n.id && matchesOwn(m, q)));
 
-// A finished task leaves the canvas for the Done shelf, unless the person keeps them out,
-// has it open in the editor, or it is waiting on them.
+// The canvas shows the folder on show. A finished task leaves it for the Done shelf,
+// unless the person keeps them out, has it open in the editor, or it is waiting on them.
 const isDone = n => n.state === 'done' || n.state === 'failed' || n.state === 'canceled';
-const onCanvas = id => prefs.showDone || !isDone(notes.get(id)) || notes.get(id).needsMe || (editor && editor.id === id);
+const onCanvas = id => {
+  const n = notes.get(id);
+  return homeOf(n) === here && (prefs.showDone || !isDone(n) || n.needsMe || (editor && editor.id === id));
+};
 
 function applyFilter() {
   const q = query();
@@ -627,8 +721,9 @@ function applyFilter() {
   }
   $('#count').textContent = shown === 1 ? '1 note' : shown + ' notes';
   $('#empty').hidden = shown > 0;
-  $('#empty p').innerHTML = notes.size
+  $('#empty p').innerHTML = [...notes.values()].some(n => homeOf(n) === here)
     ? 'Everything here is done. The finished tasks are under <b>Done</b>.'
+    : here ? 'Nothing in this folder yet. Double-click anywhere to add a note to it.'
     : 'No notes yet. Double-click anywhere to add one.<br>Agents add them with <code>fusen add</code> or by writing files in <code>.fusen/notes/</code>.';
   renderList();
 }
@@ -660,10 +755,15 @@ function sorted(list, done) {
   return list.sort((a, b) => order(a, b) || a.id.localeCompare(b.id));
 }
 
+// Where a note is, for a list that spans folders.
+const whereText = n => !here && homeOf(n) ? 'in ' + esc(titleOf(homeOf(n))) : '';
+
 function openRow(n) {
   const when = prefs.sort === 'changed' ? 'changed ' + ago(n.updated) : 'added ' + ago(new Date(createdAt(n)));
   const bits = [];
   if (n.needsMe) bits.push('<span class="you">needs you</span>');
+  if (isFolder(n)) bits.push('folder');
+  if (whereText(n)) bits.push(whereText(n));
   if (n.state) bits.push(esc({
     claimed: `claimed by ${n.holder}`,
     blocked: `blocked${n.holder ? ' · ' + n.holder : ''}`,
@@ -679,7 +779,7 @@ function openRow(n) {
 
 function doneRow(n) {
   const open = expanded.has(n.id), result = lastReply(n.body);
-  const meta = `<span class="${esc(n.state)}">${esc(n.state)}</span>${n.by ? ' by ' + esc(n.by) : ''} · ${esc(ago(new Date(finishedAt(n))))}`;
+  const meta = `<span class="${esc(n.state)}">${esc(n.state)}</span>${n.by ? ' by ' + esc(n.by) : ''} · ${esc(ago(new Date(finishedAt(n))))}${whereText(n) ? ' · ' + whereText(n) : ''}`;
   // Checkboxes here are only for reading: ticking happens on the card.
   const body = open ? `<div class="row-body md">${(md(n.body) + wedoList(n)).replace(/<input /g, '<input disabled ') || '<p class="none">Empty note</p>'}</div>` : '';
   return `<li class="row${open ? ' open' : ''}" data-id="${esc(n.id)}" data-color="${esc(n.color || '')}">
@@ -690,8 +790,9 @@ function doneRow(n) {
 }
 
 let listHTML = '';
+// The list covers the folder on show, or, from the top, the whole board.
 function renderList() {
-  const all = [...notes.values()], done = all.filter(isDone), panel = prefs.panel;
+  const all = [...notes.values()].filter(n => !here || homeOf(n) === here), done = all.filter(isDone), panel = prefs.panel;
   $('#done-n').textContent = done.length;
   for (const b of document.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', b.dataset.panel === panel);
   $('#panel').hidden = !panel;
@@ -738,17 +839,17 @@ function applyView() {
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
   viewport.style.backgroundPosition = `${view.x}px ${view.y}px`;
   viewport.style.backgroundSize = `${24 * view.z}px ${24 * view.z}px`;
-  try { localStorage.setItem('view', JSON.stringify(view)); } catch {}
+  views[here] = view;
+  try { localStorage.setItem('views', JSON.stringify(views)); } catch {}
 }
 
+// Puts the camera back where it was in the folder on show, if it has been there.
 function restoreView() {
-  try {
-    const v = JSON.parse(localStorage.getItem('view'));
-    if (!v || ![v.x, v.y, v.z].every(Number.isFinite)) return false;
-    view = {x: v.x, y: v.y, z: clamp(v.z, .2, 2)};
-    applyView();
-    return true;
-  } catch { return false; }
+  const v = views[here];
+  if (!v || ![v.x, v.y, v.z].every(Number.isFinite)) return false;
+  view = {x: v.x, y: v.y, z: clamp(v.z, .2, 2)};
+  applyView();
+  return true;
 }
 
 function fit() {
@@ -843,13 +944,16 @@ viewport.addEventListener('dblclick', e => {
     return draftNote(p.x - 170, p.y - 20);
   }
   const el = e.target.closest('.note');
-  if (el && !el.classList.contains('editing') && !e.target.closest('a, input, button, form')) openEditor(el.dataset.id);
+  if (!el || el.classList.contains('editing') || e.target.closest('a, input, button, form')) return;
+  // A folder opens, the way one does on a desktop; its Edit button edits it.
+  if (isFolder(notes.get(el.dataset.id))) go(el.dataset.id); else openEditor(el.dataset.id);
 });
 
 world.addEventListener('click', e => {
   const el = e.target.closest('.note');
   if (!el) return;
   if (e.target.closest('.edit')) return openEditor(el.dataset.id);
+  if (e.target.closest('.open')) return go(el.dataset.id);
   if (!editor || editor.el !== el) return;
   const sw = e.target.closest('.sw');
   if (sw) {
@@ -872,7 +976,11 @@ world.addEventListener('change', e => {
 });
 
 addEventListener('keydown', e => {
-  if (!editor && prefs.panel && e.key === 'Escape' && !e.target.closest('input, textarea, select')) return setPanel('');
+  // Escape closes the list first, then leaves the folder.
+  if (!editor && e.key === 'Escape' && !e.target.closest('input, textarea, select')) {
+    if (prefs.panel) return setPanel('');
+    if (here) return go('');
+  }
   if (!editor || e.target.closest('.reply')) return;
   if (e.key === 'Escape') closeEditor();
   else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveEditor();
@@ -908,6 +1016,16 @@ $('#you').addEventListener('click', showNextWaiting);
 $('#new').addEventListener('click', () => {
   const p = toWorld(viewport.clientWidth / 2, viewport.clientHeight / 2);
   draftNote(p.x - 170, p.y - 150);
+});
+$('#new-folder').addEventListener('click', () => {
+  const p = toWorld(viewport.clientWidth / 2, viewport.clientHeight / 2);
+  draftNote(p.x - 170, p.y - 150, 'folder');
+});
+$('#up').addEventListener('click', () => go(''));
+// Back and forward move between folders. An open note is saved first, or put down.
+addEventListener('popstate', async () => {
+  if (editor && !(await saveEditor())) closeEditor();
+  enter();
 });
 
 // Times move on, and a claim can run out, without any file changing.
