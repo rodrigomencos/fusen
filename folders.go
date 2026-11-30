@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -178,6 +179,56 @@ func cmdMkdir(a args) error {
 		return err
 	}
 	fmt.Println(n.ID)
+	return nil
+}
+
+// cmdTidy lays out one canvas afresh, in rows of four in reading order,
+// folders first, each note keeping its size. Moving notes into folders
+// leaves holes where they were; this closes them.
+func cmdTidy(a args) error {
+	if err := a.allow(); err != nil {
+		return err
+	}
+	if len(a.pos) > 1 {
+		return errors.New("usage: fusen tidy [<folder>]")
+	}
+	s, err := openStore()
+	if err != nil {
+		return err
+	}
+	notes, layout, err := s.Board(author(""))
+	if err != nil {
+		return err
+	}
+	in := ""
+	if len(a.pos) == 1 {
+		f, err := findFolder(a.pos[0], notes)
+		if err != nil {
+			return err
+		}
+		in = f.ID
+	}
+	folders := folderIDs(notes)
+	notes = slices.DeleteFunc(notes, func(n Note) bool { return home(n, folders) != in })
+	slices.SortStableFunc(notes, func(x, y Note) int {
+		a, b := layout[x.ID], layout[y.ID]
+		return cmp.Or(cmp.Compare(boolInt(y.isFolder()), boolInt(x.isFolder())), cmp.Compare(a.Y, b.Y), cmp.Compare(a.X, b.X))
+	})
+	const gap, cols = 24, 4
+	var x, y, rowH float64
+	for i, n := range notes {
+		if i > 0 && i%cols == 0 {
+			x, y, rowH = 0, y+rowH+gap, 0
+		}
+		r := layout[n.ID]
+		r.X, r.Y = x, y
+		layout[n.ID] = r
+		x, rowH = x+r.W+gap, max(rowH, r.H)
+	}
+	if err := s.SaveLayout(layout); err != nil {
+		return err
+	}
+	fmt.Printf("tidied %d notes\n", len(notes))
 	return nil
 }
 

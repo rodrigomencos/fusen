@@ -43,12 +43,14 @@ Usage:
   fusen rm <id>...
   fusen reply <id> <text|->  add a signed reply under a note
 
-Folders (a note in one holds its place on the folder's own canvas):
+Folders (each opens onto a canvas of its own):
   fusen mkdir <title> [body|-] [--as NAME] [--label L]... [--color C]
                              make a folder; its text says what it is for
   fusen mv <id>... [--label L] <folder|/>
                              put notes in a folder, or back at the top with /;
                              --label moves every note that carries it
+  fusen tidy [<folder>]      lay out the top of the board, or a folder, in
+                             rows again, closing the holes moved notes left
 
 Tasks (a note with a task state is work someone can claim):
   fusen tasks [--all|--done] [--state S]... [--for NAME] [--label L]... [--folder F]
@@ -149,6 +151,8 @@ func dispatch(cmd string, a args) error {
 		return cmdMkdir(a)
 	case "mv":
 		return cmdMove(a)
+	case "tidy":
+		return cmdTidy(a)
 	case "tasks":
 		return cmdTasks(a)
 	case "claim":
