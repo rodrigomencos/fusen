@@ -33,6 +33,9 @@ This directory is a board of notes for this project. People see it as a canvas
       - [ ] run migrations
 
 - ` + "`by`" + ` is whoever last wrote the note. Set it to your own name when you edit one.
+- A note with ` + "`kind: folder`" + ` is a folder. Its text says what the folder is for. A
+  note goes in it with ` + "`folder: <folder id>`" + `, one folder per note, and folders do
+  not go in folders. Labels are for what cuts across folders.
 - Colors: yellow, pink, blue, green, purple, gray.
 - ` + "`wedo: <list>`" + ` in the front matter shows that wedo checklist on the card, under
   the note's text. Change its items with ` + "`wedo -l <list> add|done|undo`" + `, not here.
@@ -46,7 +49,7 @@ This directory is a board of notes for this project. People see it as a canvas
 - Keep notes short and current. Update a note in place instead of adding a
   near-duplicate, and delete a note once it is no longer true.
 
-The ` + "`fusen`" + ` CLI does the same things: ` + "`fusen ls`, `fusen read <id>`, `fusen add`, `fusen edit`, `fusen rm`" + `.
+The ` + "`fusen`" + ` CLI does the same things: ` + "`fusen ls`, `fusen read <id>`, `fusen add`, `fusen edit`, `fusen rm`, `fusen mkdir`, `fusen mv`" + `.
 `
 
 // Note is one Markdown file in .fusen/notes.
@@ -59,6 +62,12 @@ type Note struct {
 	Body    string    `json:"body"`
 	Updated time.Time `json:"updated"`
 	Rev     string    `json:"rev"`
+
+	// A note of kind folder holds the notes that name it as their folder.
+	Kind   string `json:"kind,omitempty"`
+	Folder string `json:"folder,omitempty"`
+	// Filled in by Board for a folder: what it holds.
+	Holds *Holds `json:"holds,omitempty"`
 
 	// A note with a task state is work someone can claim. See tasks.go.
 	Task    string    `json:"task"`              // ready, claimed, blocked, done, failed or canceled, as the file says
@@ -179,11 +188,35 @@ func (s Store) Save(n Note) (Note, error) {
 	return s.Get(n.ID)
 }
 
+// Delete removes a note. A folder goes only once it is empty, so removing one
+// never takes the notes in it along.
 func (s Store) Delete(id string) error {
 	if !validID(id) {
 		return fmt.Errorf("invalid note id %q", id)
 	}
+	if n, err := s.Get(id); err == nil && n.isFolder() {
+		notes, err := s.List()
+		if err != nil {
+			return err
+		}
+		if k := len(inFolder(id, notes)); k > 0 {
+			return fmt.Errorf("folder_not_empty: %s holds %d notes. Move them out first (fusen mv <id>... /) or remove them", id, k)
+		}
+	}
 	return os.Remove(s.path(id))
+}
+
+// unplace forgets where notes sat, so the board finds them a free place on
+// the canvas of the folder they moved to.
+func (s Store) unplace(ids ...string) error {
+	layout, err := s.Layout()
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		delete(layout, id)
+	}
+	return s.SaveLayout(layout)
 }
 
 // NewID turns a title into an unused id and reserves its file.
@@ -242,7 +275,7 @@ func (s Store) Board(me string) ([]Note, map[string]Rect, error) {
 	for _, n := range notes {
 		present[n.ID] = true
 		if _, ok := layout[n.ID]; !ok {
-			layout[n.ID] = freeSlot(layout)
+			layout[n.ID] = slot(layout, notes, n)
 			changed = true
 		}
 	}
@@ -265,6 +298,9 @@ func (s Store) Board(me string) ([]Note, map[string]Rect, error) {
 // whether it is waiting on me, and the checklist it shows.
 func (s Store) view(n *Note, notes []Note, me string) {
 	n.State, n.NeedsMe = taskState(*n, notes), needsReply(*n, me)
+	if n.isFolder() {
+		n.Holds = holds(n.ID, notes, me)
+	}
 	s.fillItems(n)
 }
 
@@ -346,6 +382,10 @@ func parseNote(id string, data []byte) Note {
 					n.Labels = parseLabels(v)
 				case "wedo":
 					n.Wedo = v
+				case "kind":
+					n.Kind = v
+				case "folder":
+					n.Folder = v
 				case "task":
 					n.Task = v
 				case "claim":
@@ -384,6 +424,8 @@ func (n Note) encode() []byte {
 	}
 	field("title", n.Title)
 	field("by", n.By)
+	field("kind", n.Kind)
+	field("folder", n.Folder)
 	field("labels", strings.Join(n.Labels, ", "))
 	field("color", n.Color)
 	field("wedo", n.Wedo)
@@ -451,6 +493,17 @@ func slug(title string) string {
 		return s
 	}
 	return "note"
+}
+
+// slot finds n a free place on its canvas, among the notes in the same folder.
+func slot(layout map[string]Rect, notes []Note, n Note) Rect {
+	folders, near := folderIDs(notes), map[string]Rect{}
+	for _, o := range notes {
+		if r, ok := layout[o.ID]; ok && o.ID != n.ID && home(o, folders) == home(n, folders) {
+			near[o.ID] = r
+		}
+	}
+	return freeSlot(near)
 }
 
 // freeSlot finds the first grid cell that no placed note overlaps.

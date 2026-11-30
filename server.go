@@ -41,6 +41,8 @@ type noteInput struct {
 	Color  *string   `json:"color"`
 	Wedo   *string   `json:"wedo"`
 	Task   *string   `json:"task"`
+	Folder *string   `json:"folder"`
+	Kind   string    `json:"kind"` // only when creating: "folder" makes a folder
 	Rev    string    `json:"rev"`
 	X      *float64  `json:"x"`
 	Y      *float64  `json:"y"`
@@ -166,7 +168,19 @@ func (s *server) createNote(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := Note{Title: "Untitled", By: os.Getenv("USER"), Created: time.Now()}
-	in.applyTo(&n)
+	if in.Kind != "" && in.Kind != "folder" {
+		http.Error(w, "kind is folder or nothing", http.StatusBadRequest)
+		return
+	}
+	n.Kind = in.Kind
+	notes, err := s.store.List()
+	if err == nil {
+		err = in.applyTo(&n, notes)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
 	id, err := s.store.NewID(n.Title)
 	if err != nil {
 		fail(w, err)
@@ -205,15 +219,19 @@ func (s *server) updateNote(w http.ResponseWriter, r *http.Request) {
 	// The page sends the revision it started from, so an edit never silently
 	// replaces what an agent wrote in the meantime.
 	var conflict *Note
-	saved, err := s.store.change(r.PathValue("id"), func(n *Note, _ []Note) error {
+	var was string
+	saved, err := s.store.change(r.PathValue("id"), func(n *Note, notes []Note) error {
 		if in.Rev != "" && in.Rev != n.Rev {
 			conflict = n
 			return errors.New("conflict")
 		}
-		in.applyTo(n)
+		was = n.Folder
 		n.By = os.Getenv("USER")
-		return nil
+		return in.applyTo(n, notes)
 	})
+	if err == nil && saved.Folder != was {
+		err = s.store.unplace(saved.ID)
+	}
 	switch {
 	case conflict != nil:
 		reply(w, http.StatusConflict, conflict)
@@ -307,7 +325,15 @@ func (s *server) tickItem(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (in noteInput) applyTo(n *Note) {
+func (in noteInput) applyTo(n *Note, notes []Note) error {
+	if in.Folder != nil {
+		if err := putIn(n, *in.Folder, notes); err != nil {
+			return err
+		}
+	}
+	if in.Task != nil && *in.Task != "" && n.isFolder() {
+		return fmt.Errorf("is_folder: %s is a folder, not a task", n.ID)
+	}
 	if in.Title != nil {
 		n.Title = *in.Title
 	}
@@ -326,6 +352,7 @@ func (in noteInput) applyTo(n *Note) {
 	if in.Task != nil && *in.Task != n.Task {
 		settle(n, n.By, *in.Task)
 	}
+	return nil
 }
 
 func reply(w http.ResponseWriter, status int, v any) {

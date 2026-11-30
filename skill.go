@@ -41,12 +41,15 @@ person you work for, and claims and mentions stop working properly.
 
 ## When you start
 
-    fusen ls                  every note, with task state
-    fusen read <id>           one note in full
+    fusen ls                  the folders, and the open notes in none
+    fusen ls <folder>         what one folder holds
+    fusen read <id>           one note in full; a folder's note says what it is for
     fusen log --new           what changed since you last looked
     fusen inbox               notes that mention you and are still unanswered
 
-Read the notes that relate to your task before you begin.
+Read the notes that relate to your task before you begin: the folder it
+belongs to, its note, and what is open in it. fusen ls leaves out finished
+tasks; --all shows them, and --label L looks in every folder.
 
 ## Keep notes current
 
@@ -62,12 +65,41 @@ no longer true. Keep them short. Never put secrets on the board.
 
 A checklist is Markdown in the note: lines of "- [ ] item".
 
+## Folders
+
+A folder gathers the notes and tasks of one project or one theme, such as
+"Crew feed" or "Security". Each note is in one folder at most, and folders do
+not go in folders.
+
+    fusen mkdir "Crew feed" "what it is for, and what done looks like"
+    fusen add "Title" "text" --folder crew-feed
+    fusen mv <id>... crew-feed        put notes in a folder; / takes them out
+    fusen plan - --folder crew-feed   every task of a plan in one folder
+
+- Reuse a folder before you make one. --folder takes a folder's id or title,
+  and refuses a name that is not a folder, listing the ones there are. Make a
+  new folder only for work the existing ones do not cover, and only once it has
+  about three notes or more. One note does not need a folder.
+- Name a folder after what the person would call the work: a project, a
+  feature, an area. Not a date, a status, a repo or your own name.
+- Keep the folder's note current: what the folder is for, where the work
+  stands, decisions, and what waits on the person. It is the first thing the
+  next agent reads. Update it before you report back.
+- Status lives in the task state and order lives in needs. Do not number
+  titles ("Crew feed 12: ...") or prefix them with "Next:" or "Done:", and do
+  not repeat the folder's name in titles: the folder already says it.
+- Labels are for what cuts across folders (bug, security, web).
+- A task added with --needs goes in the folder of the task it needs, unless
+  you say otherwise. $FUSEN_FOLDER sets the folder for add, plan and claim,
+  for an agent that works in one folder only.
+
 ## Tasks
 
 A note with a task state is work someone can take.
 
     fusen tasks                       open tasks and who holds them
     fusen tasks --for <name>          the ones set aside for you
+    fusen tasks --folder <folder>     the ones in one folder
     fusen add "Title" "what done looks like" --task [--needs <id>] [--for <name>]
     fusen claim <id>                  take one; or fusen claim with no id for the oldest ready one
     fusen renew <id>                  keep it: a claim lasts 15 minutes
@@ -91,8 +123,9 @@ A note with a task state is work someone can take.
   exit code.
 
 To break work into several tasks at once, pass fusen plan a JSON list. Each
-task takes title, and optionally key, body, labels, needs, for and color. needs
-can name other tasks in the plan by key, or tasks already on the board by id:
+task takes title, and optionally key, body, labels, needs, for, color and
+folder. needs can name other tasks in the plan by key, or tasks already on the
+board by id:
 
     fusen plan - <<'EOF'
     [{"key": "schema", "title": "Add the perks table"},

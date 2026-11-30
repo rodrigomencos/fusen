@@ -12,7 +12,7 @@ func mustPlan(t *testing.T, s Store, src string) []Note {
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved, err := s.addPlan(plan, "claude")
+	saved, err := s.addPlan(plan, "claude", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestPlanOrder(t *testing.T) {
 	s := testBoard(t)
 	// Listed against the alphabet, so only the plan's order can explain which is taken first.
 	mustPlan(t, s, `[{"title": "Zip the logs"}, {"title": "Archive the zips"}]`)
-	n, err := s.claimNext("worker", time.Minute, nil)
+	n, err := s.claimNext("worker", time.Minute, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestPlanRejected(t *testing.T) {
 			before, _ := s.List()
 			plan, err := parsePlan([]byte(src))
 			if err == nil {
-				_, err = s.addPlan(plan, "claude")
+				_, err = s.addPlan(plan, "claude", "")
 			}
 			wantErr(t, err, "bad_plan")
 			if after, _ := s.List(); len(after) != len(before) {

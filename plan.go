@@ -33,6 +33,7 @@ type planTask struct {
 	Needs  []string `json:"needs"`
 	For    string   `json:"for"`
 	Color  string   `json:"color"`
+	Folder string   `json:"folder"`
 }
 
 // planned is a task the plan added, with the key the plan gave it.
@@ -54,19 +55,28 @@ func parsePlan(data []byte) ([]planTask, error) {
 	return plan, nil
 }
 
-// addPlan checks a plan and writes its tasks, in order, as one change.
-func (s Store) addPlan(plan []planTask, who string) ([]Note, error) {
+// addPlan checks a plan and writes its tasks, in order, as one change. Tasks
+// that name no folder go in the given one.
+func (s Store) addPlan(plan []planTask, who, folder string) ([]Note, error) {
 	var saved []Note
 	err := s.locked(func() error {
 		notes, err := s.List()
 		if err != nil {
 			return err
 		}
-		keys := map[string]int{}
+		keys, folders := map[string]int{}, make([]string, len(plan))
 		for i, t := range plan {
 			if strings.TrimSpace(t.Title) == "" {
 				return fmt.Errorf("bad_plan: task %d has no title", i+1)
 			}
+			if t.Folder == "" {
+				t.Folder = folder
+			}
+			var n Note
+			if err := putIn(&n, t.Folder, notes); err != nil {
+				return fmt.Errorf("bad_plan: %q: %w", t.Title, err)
+			}
+			folders[i] = n.Folder
 			if t.Key == "" {
 				continue
 			}
@@ -119,7 +129,7 @@ func (s Store) addPlan(plan []planTask, who string) ([]Note, error) {
 		start := time.Now()
 		for i, t := range plan {
 			n := Note{ID: ids[i], Title: t.Title, Body: t.Body, Labels: t.Labels, Color: t.Color,
-				For: t.For, By: who, Task: "ready",
+				For: t.For, By: who, Task: "ready", Folder: folders[i],
 				// A second apart, ending now, so claim takes them in the plan's order.
 				Created: start.Add(time.Duration(i-len(plan)+1) * time.Second)}
 			for _, need := range t.Needs {
@@ -129,11 +139,12 @@ func (s Store) addPlan(plan []planTask, who string) ([]Note, error) {
 				n.Needs = append(n.Needs, need)
 			}
 			// Placed in the plan's order, so the canvas reads like the plan.
-			layout[n.ID] = freeSlot(layout)
+			layout[n.ID] = slot(layout, notes, n)
 			if n, err = s.Save(n); err != nil {
 				return err
 			}
 			saved = append(saved, n)
+			notes = append(notes, n)
 		}
 		return s.SaveLayout(layout)
 	})
@@ -187,7 +198,7 @@ func planLoop(plan []planTask, keys map[string]int) []string {
 }
 
 func cmdPlan(a args) error {
-	if err := a.allow("as", "json"); err != nil {
+	if err := a.allow("as", "folder", "json"); err != nil {
 		return err
 	}
 	if len(a.pos) != 1 {
@@ -211,7 +222,7 @@ func cmdPlan(a args) error {
 		return err
 	}
 	who := author(a.get("as"))
-	saved, err := s.addPlan(plan, who)
+	saved, err := s.addPlan(plan, who, defaultFolder(a))
 	if err != nil {
 		return err
 	}
