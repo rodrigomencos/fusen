@@ -51,7 +51,7 @@ func answer(n *Note, who, text string) {
 }
 
 func cmdTasks(a args) error {
-	if err := a.allow("all", "done", "state", "for", "label", "json"); err != nil {
+	if err := a.allow("all", "done", "state", "for", "label", "folder", "json"); err != nil {
 		return err
 	}
 	s, err := openStore()
@@ -69,8 +69,9 @@ func cmdTasks(a args) error {
 	if a.has("json") {
 		return json.NewEncoder(os.Stdout).Encode(tasks)
 	}
+	folders := folderIDs(notes)
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tSTATE\tWHO\tTITLE")
+	fmt.Fprintln(w, "ID\tSTATE\tWHO\tFOLDER\tTITLE")
 	for _, n := range tasks {
 		who := n.For
 		switch {
@@ -79,7 +80,7 @@ func cmdTasks(a args) error {
 		case n.finished():
 			who = n.By // whoever settled it
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", n.ID, stateText(n), who, n.Title)
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", n.ID, stateText(n), who, home(n, folders), n.Title)
 	}
 	return w.Flush()
 }
@@ -87,13 +88,21 @@ func cmdTasks(a args) error {
 var taskStates = []string{"ready", "claimed", "blocked", "waiting", "done", "failed", "canceled"}
 
 // pickTasks keeps the tasks a listing asks for: open ones unless --all or
-// --done says otherwise, narrowed by --state, --for and --label. Open tasks
-// come in the order claim takes them, finished ones latest first.
+// --done says otherwise, narrowed by --state, --for, --label and --folder.
+// Open tasks come in the order claim takes them, finished ones latest first.
 func pickTasks(notes []Note, a args) ([]Note, error) {
 	for _, st := range a.flags["state"] {
 		if !slices.Contains(taskStates, st) {
 			return nil, fmt.Errorf("--state wants one of %s", strings.Join(taskStates, ", "))
 		}
+	}
+	folder := ""
+	if a.get("folder") != "" {
+		f, err := findFolder(a.get("folder"), notes)
+		if err != nil {
+			return nil, err
+		}
+		folder = f.ID
 	}
 	tasks := slices.DeleteFunc(slices.Clone(notes), func(n Note) bool {
 		switch {
@@ -111,6 +120,9 @@ func pickTasks(notes []Note, a args) ([]Note, error) {
 			return true
 		}
 		if a.has("for") && !strings.EqualFold(n.For, a.get("for")) {
+			return true
+		}
+		if folder != "" && n.Folder != folder {
 			return true
 		}
 		return slices.ContainsFunc(a.flags["label"], func(l string) bool { return !slices.Contains(n.Labels, l) })
@@ -132,6 +144,9 @@ func pickTasks(notes []Note, a args) ([]Note, error) {
 
 // stateText says what a task is waiting on, where the state alone does not.
 func stateText(n Note) string {
+	if n.isFolder() {
+		return "folder: " + n.Holds.String()
+	}
 	switch n.State {
 	case "claimed":
 		return "claimed until " + n.Until.Local().Format("15:04")
@@ -168,7 +183,7 @@ func sortNotes(notes []Note, by string) error {
 }
 
 func cmdClaim(a args) error {
-	if err := a.allow("as", "lease", "label", "wait", "json"); err != nil {
+	if err := a.allow("as", "lease", "label", "folder", "wait", "json"); err != nil {
 		return err
 	}
 	if len(a.pos) > 1 {
@@ -204,8 +219,20 @@ func claimOne(s Store, a args, lease time.Duration, deadline time.Time) (Note, e
 	if len(a.pos) == 1 {
 		return s.change(a.pos[0], func(n *Note, notes []Note) error { return claim(n, notes, who, lease) })
 	}
+	folder := defaultFolder(a)
+	if folder != "" {
+		notes, err := s.List()
+		if err != nil {
+			return Note{}, err
+		}
+		f, err := findFolder(folder, notes)
+		if err != nil {
+			return Note{}, err
+		}
+		folder = f.ID
+	}
 	for {
-		n, err := s.claimNext(who, lease, a.flags["label"])
+		n, err := s.claimNext(who, lease, a.flags["label"], folder)
 		if err == nil || !strings.HasPrefix(err.Error(), "nothing_ready") || time.Now().After(deadline) {
 			return n, err
 		}
@@ -242,6 +269,9 @@ func cmdTask(verb string, a args) error {
 	}
 	who := author(a.get("as"))
 	n, err := s.change(a.pos[0], func(n *Note, notes []Note) error {
+		if n.isFolder() && verb != "reply" {
+			return fmt.Errorf("is_folder: %s is a folder, not a task", n.ID)
+		}
 		switch verb {
 		case "reply":
 			answer(n, who, text)
@@ -319,7 +349,7 @@ func cmdTask(verb string, a args) error {
 // cmdRun lets a command be the work: it claims a task, keeps the claim alive
 // while the command runs, and settles the task by how the command ends.
 func cmdRun(a args) error {
-	if err := a.allow("as", "lease", "label", "result"); err != nil {
+	if err := a.allow("as", "lease", "label", "folder", "result"); err != nil {
 		return err
 	}
 	if len(a.rest) == 0 || len(a.pos) > 1 {

@@ -482,6 +482,10 @@ const (
 // cardBody is a note's laid-out text and how many rows of it the card shows.
 func cardBody(n Note, r cellRect, th theme) ([]line, int) {
 	lines := mdLines(n.Body, r.w-4, th)
+	if n.isFolder() {
+		// What the folder holds comes first, then what it is for.
+		lines = append([]line{{spans: []span{{n.Holds.String(), attr{fg: th.muted}}}, task: -1}}, lines...)
+	}
 	if n.Wedo != "" {
 		if len(lines) > 0 {
 			lines = append(lines, line{task: -1})
@@ -530,8 +534,11 @@ func drawCard(g *grid, n Note, r cellRect, st cardState, th theme, images bool) 
 	}
 	// The task's state sits at the right of the title row, giving way to "needs you".
 	tag, tagAttr := n.State, attr{fg: th.muted}
+	if n.isFolder() {
+		title, tag = "▸ "+title, "folder"
+	}
 	switch {
-	case n.NeedsMe:
+	case n.NeedsMe || (n.Holds != nil && n.Holds.NeedsMe > 0):
 		tag, tagAttr = "needs you", attr{fg: th.accent, bold: true}
 	case n.State == "claimed":
 		tag = "claimed " + n.Holder

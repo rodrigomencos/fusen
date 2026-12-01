@@ -98,6 +98,8 @@ func (s Store) change(id string, fn func(n *Note, notes []Note) error) (Note, er
 
 func claim(n *Note, notes []Note, who string, lease time.Duration) error {
 	switch state := taskState(*n, notes); {
+	case n.isFolder():
+		return fmt.Errorf("is_folder: %s is a folder, not a task (fusen claim --folder %s takes a task in it)", n.ID, n.ID)
 	case state == "":
 		return fmt.Errorf("not_a_task: %s is a plain note (fusen reopen %s makes it a task)", n.ID, n.ID)
 	case state == "claimed" && !strings.EqualFold(n.Holder, who):
@@ -114,8 +116,8 @@ func claim(n *Note, notes []Note, who string, lease time.Duration) error {
 }
 
 // claimNext claims the oldest task who may take: those assigned to who
-// first, and only those carrying every label.
-func (s Store) claimNext(who string, lease time.Duration, labels []string) (Note, error) {
+// first, and only those carrying every label and in the folder, if one is given.
+func (s Store) claimNext(who string, lease time.Duration, labels []string, folder string) (Note, error) {
 	var saved Note
 	err := s.locked(func() error {
 		notes, err := s.List()
@@ -130,13 +132,17 @@ func (s Store) claimNext(who string, lease time.Duration, labels []string) (Note
 			return a.age().Compare(b.age())
 		})
 		for _, n := range queue {
-			if taskState(n, notes) != "ready" || slices.ContainsFunc(labels, func(l string) bool { return !slices.Contains(n.Labels, l) }) {
+			if taskState(n, notes) != "ready" || (folder != "" && n.Folder != folder) ||
+				slices.ContainsFunc(labels, func(l string) bool { return !slices.Contains(n.Labels, l) }) {
 				continue
 			}
 			if claim(&n, notes, who, lease) == nil {
 				saved, err = s.Save(n)
 				return err
 			}
+		}
+		if folder != "" {
+			return fmt.Errorf("nothing_ready: no task in %s is ready for %s", folder, who)
 		}
 		return fmt.Errorf("nothing_ready: no task is ready for %s", who)
 	})

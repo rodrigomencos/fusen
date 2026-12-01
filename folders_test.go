@@ -1,0 +1,41 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+// A folder holds the notes that name it, on a canvas of its own, takes names
+// only of folders that exist, and goes only once it is empty.
+func TestFolders(t *testing.T) {
+	s := testBoard(t)
+	save(t, s, Note{ID: "security", Title: "Security", Kind: "folder"},
+		Note{ID: "fix-acl", Title: "Fix the ACL", Folder: "security", Task: "done"},
+		Note{ID: "loose", Title: "Loose"})
+
+	notes, layout, err := s.Board("me")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h := notes[2].Holds; h == nil || h.Done != 1 {
+		t.Fatalf("security holds %+v, want 1 done", h)
+	}
+	// Each canvas fills from its own first slot.
+	if layout["fix-acl"] != layout["loose"] || layout["security"] == layout["loose"] {
+		t.Fatalf("places %v", layout)
+	}
+
+	var n Note
+	if err := putIn(&n, "Security", notes); err != nil || n.Folder != "security" {
+		t.Fatalf("by title: %q, %v", n.Folder, err)
+	}
+	if err := putIn(&n, "sec", notes); err == nil || !strings.Contains(err.Error(), "The folders are security") {
+		t.Fatalf("unknown folder: %v", err)
+	}
+	if err := putIn(&notes[2], "security", notes); err == nil {
+		t.Fatal("a folder went in a folder")
+	}
+	if err := s.Delete("security"); err == nil || !strings.HasPrefix(err.Error(), "folder_not_empty") {
+		t.Fatalf("deleting a folder with a note in it: %v", err)
+	}
+}

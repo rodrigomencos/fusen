@@ -26,9 +26,10 @@ import (
 type Event struct {
 	N        int       `json:"n"` // the event's place in the log, and the cursor to read on from
 	At       time.Time `json:"at"`
-	Type     string    `json:"type"` // created, edited, deleted, replied, task.<state>, task.renewed or task.expired
+	Type     string    `json:"type"` // created, edited, moved, deleted, replied, task.<state>, task.renewed or task.expired
 	ID       string    `json:"id"`
 	Title    string    `json:"title,omitempty"`
+	Folder   string    `json:"folder,omitempty"` // where a moved note went
 	By       string    `json:"by,omitempty"`
 	Holder   string    `json:"holder,omitempty"`
 	Kind     string    `json:"kind,omitempty"`     // why a task is blocked
@@ -43,6 +44,9 @@ func (e Event) String() string {
 	}
 	if e.Kind != "" {
 		s += " (" + e.Kind + ")"
+	}
+	if e.Type == "moved" {
+		s += " to " + cmp.Or(e.Folder, "the top")
 	}
 	if who := cmp.Or(e.Holder, e.By); who != "" {
 		s += " by " + who
@@ -67,6 +71,7 @@ type snapshot struct {
 	Rev      string         `json:"rev"`
 	Title    string         `json:"title"`
 	Text     string         `json:"text"` // hash of what a reader sees: title and body
+	Folder   string         `json:"folder,omitempty"`
 	Task     string         `json:"task,omitempty"`
 	Holder   string         `json:"holder,omitempty"`
 	Until    time.Time      `json:"until,omitzero"`    // when a claim runs out
@@ -84,7 +89,7 @@ func (s Store) local(name string) string { return s.dir + "/.local/" + name }
 
 func take(n Note) snapshot {
 	sum := sha256.Sum256([]byte(n.Title + "\n" + n.Body))
-	snap := snapshot{Rev: n.Rev, Title: cmp.Or(n.Title, n.ID), Text: hex.EncodeToString(sum[:6]), Task: n.Task, Holder: n.Holder, Until: n.Until}
+	snap := snapshot{Rev: n.Rev, Title: cmp.Or(n.Title, n.ID), Text: hex.EncodeToString(sum[:6]), Folder: n.Folder, Task: n.Task, Holder: n.Holder, Until: n.Until}
 	snap.Replies = len(reReply.FindAllString(n.Body, -1))
 	for _, name := range mentions(n.Body) {
 		if snap.Mentions == nil {
@@ -103,6 +108,9 @@ func changes(old, cur snapshot, known bool) []string {
 	}
 	if known && cur.Replies > old.Replies {
 		types = append(types, "replied")
+	}
+	if known && cur.Folder != old.Folder {
+		types = append(types, "moved")
 	}
 	// A claim taken after the last one ran out is a new claim, even by the same holder.
 	reclaimed := old.Expired && cur.Task == "claimed" && !cur.Until.Equal(old.Until)
@@ -166,6 +174,9 @@ func (s Store) Sync() error {
 				}
 				if t == "replied" {
 					e.Text = lastReply(n.Body)
+				}
+				if t == "moved" {
+					e.Folder = n.Folder
 				}
 				if strings.HasPrefix(t, "task.") {
 					e.Holder, e.Kind = n.Holder, n.Blocked

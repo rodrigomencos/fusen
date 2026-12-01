@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -28,27 +30,40 @@ Usage:
   fusen tui [--graphics on|off]
                              open it in the terminal instead
   fusen serve [--port N] [--no-open]
-  fusen init                 create .fusen/ in the current directory
-  fusen ls [--label L] [--sort newest|oldest|changed|title] [--json]
+  fusen init                 create .fusen/ in the current directory, or
+                             refresh its README
+  fusen ls [<folder>] [--all] [--label L] [--sort newest|oldest|changed|title] [--json]
+                             the folders and the notes in none, or what one
+                             folder holds; --label looks in every folder.
+                             Finished tasks are left out unless --all
   fusen read <id>... [--json]
-  fusen add <title> [body|-] [--as NAME] [--label L]... [--color C] [--wedo LIST]
+  fusen add <title> [body|-] [--as NAME] [--folder F] [--label L]... [--color C] [--wedo LIST]
   fusen edit <id>            open the note in $EDITOR
   fusen edit <id> [body|-] [--append] [--title T] [--as NAME] [--label L]... [--color C] [--wedo LIST]
   fusen rm <id>...
   fusen reply <id> <text|->  add a signed reply under a note
 
+Folders (each opens onto a canvas of its own):
+  fusen mkdir <title> [body|-] [--as NAME] [--label L]... [--color C]
+                             make a folder; its text says what it is for
+  fusen mv <id>... [--label L] <folder|/>
+                             put notes in a folder, or back at the top with /;
+                             --label moves every note that carries it
+  fusen tidy [<folder>]      lay out the top of the board, or a folder, in
+                             rows again, closing the holes moved notes left
+
 Tasks (a note with a task state is work someone can claim):
-  fusen tasks [--all|--done] [--state S]... [--for NAME] [--label L]...
+  fusen tasks [--all|--done] [--state S]... [--for NAME] [--label L]... [--folder F]
                              open tasks and who holds them; --done lists
                              finished ones, latest first
   fusen add <title> [body] --task [--needs ID]... [--for NAME]
   fusen edit <id> [--needs ID]... [--for NAME]
                              change what a task needs or who it is for
                              (--needs "" or --for "" clears it)
-  fusen plan <file|-> [--json]
+  fusen plan <file|-> [--folder F] [--json]
                              add several tasks at once from a JSON list; a
                              task's needs can name others in it by key
-  fusen claim [<id>] [--lease 15m] [--wait 10m] [--label L]...
+  fusen claim [<id>] [--lease 15m] [--wait 10m] [--label L]... [--folder F]
                              take a task, or the oldest ready one
   fusen renew <id>           keep a claim past its lease
   fusen done <id> [result]   finish it
@@ -76,7 +91,9 @@ Agents:
 
 --wedo shows a wedo checklist on the card: one of wedo's lists by name, or a
 list file inside the project. A body of "-" is read from standard input. --as says who is writing (default
-$FUSEN_AS, then $USER).
+$FUSEN_AS, then $USER). --folder on add, plan and claim defaults to
+$FUSEN_FOLDER; a task added with --needs and no folder goes in the folder of
+the task it needs.
 
 Notes are Markdown files in .fusen/notes/, found from the current directory
 upward. Agents can also read and edit those files directly: see .fusen/README.md.
@@ -130,6 +147,12 @@ func dispatch(cmd string, a args) error {
 		return cmdEdit(a)
 	case "rm":
 		return cmdRemove(a)
+	case "mkdir":
+		return cmdMkdir(a)
+	case "mv":
+		return cmdMove(a)
+	case "tidy":
+		return cmdTidy(a)
 	case "tasks":
 		return cmdTasks(a)
 	case "claim":
@@ -281,6 +304,10 @@ func cmdInit(a args) error {
 	if err != nil {
 		return err
 	}
+	// A board made by an older fusen gets the README this one describes.
+	if err := os.WriteFile(filepath.Join(s.dir, "README.md"), []byte(boardReadme), 0o644); err != nil {
+		return err
+	}
 	fmt.Printf("Board ready in %s\n\nTo point agents at it, add this to the project's CLAUDE.md or AGENTS.md:\n\n"+
 		"  This project keeps shared notes on a board in .fusen/. Read .fusen/README.md before using it.\n", s.dir)
 	return nil
@@ -358,9 +385,14 @@ func openBrowser(url string) {
 	exec.Command(name, url).Start()
 }
 
+// cmdList lists one level of the board: the folders and the notes in none,
+// or what one folder holds. A label is looked for in every folder.
 func cmdList(a args) error {
-	if err := a.allow("label", "sort", "json"); err != nil {
+	if err := a.allow("label", "sort", "json", "all"); err != nil {
 		return err
+	}
+	if len(a.pos) > 1 {
+		return errors.New("usage: fusen ls [<folder>]")
 	}
 	s, err := openStore()
 	if err != nil {
@@ -370,23 +402,71 @@ func cmdList(a args) error {
 	if err != nil {
 		return err
 	}
-	if a.has("label") {
-		notes = slices.DeleteFunc(notes, func(n Note) bool { return !slices.Contains(n.Labels, a.get("label")) })
+	folders, in, everywhere := folderIDs(notes), "", a.has("label") && len(a.pos) == 0
+	if len(a.pos) == 1 {
+		f, err := findFolder(a.pos[0], notes)
+		if err != nil {
+			return err
+		}
+		in = f.ID
 	}
+	finished := 0
+	notes = slices.DeleteFunc(notes, func(n Note) bool {
+		switch {
+		case a.has("label") && !slices.Contains(n.Labels, a.get("label")):
+			return true
+		case !everywhere && home(n, folders) != in:
+			return true
+		case n.finished() && !a.has("all"):
+			finished++
+			return true
+		}
+		return false
+	})
 	if a.has("sort") {
 		if err := sortNotes(notes, a.get("sort")); err != nil {
 			return err
 		}
 	}
+	// Folders first, the way a directory listing reads.
+	slices.SortStableFunc(notes, func(x, y Note) int {
+		return cmp.Compare(boolInt(y.isFolder()), boolInt(x.isFolder()))
+	})
 	if a.has("json") {
 		return json.NewEncoder(os.Stdout).Encode(notes)
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tTITLE\tBY\tUPDATED\tTASK\tLABELS")
-	for _, n := range notes {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", n.ID, n.Title, n.By, n.Updated.Local().Format("2006-01-02 15:04"), stateText(n), strings.Join(n.Labels, ", "))
+	head := "ID\tTITLE\tBY\tUPDATED\tTASK\tLABELS"
+	if everywhere {
+		head += "\tFOLDER"
 	}
-	return w.Flush()
+	fmt.Fprintln(w, head)
+	for _, n := range notes {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s", n.ID, n.Title, n.By, n.Updated.Local().Format("2006-01-02 15:04"), stateText(n), strings.Join(n.Labels, ", "))
+		if everywhere {
+			fmt.Fprintf(w, "\t%s", home(n, folders))
+		}
+		fmt.Fprintln(w)
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	if finished == 1 {
+		fmt.Println("\n1 finished task left out (--all shows it)")
+	} else if finished > 1 {
+		fmt.Printf("\n%d finished tasks left out (--all shows them)\n", finished)
+	}
+	if in == "" && !everywhere && len(folders) > 0 {
+		fmt.Println("fusen ls <folder> lists what a folder holds")
+	}
+	return nil
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func cmdRead(a args) error {
@@ -424,7 +504,7 @@ func cmdRead(a args) error {
 }
 
 func cmdAdd(a args) error {
-	if err := a.allow("as", "label", "color", "wedo", "task", "needs", "for"); err != nil {
+	if err := a.allow("as", "label", "color", "wedo", "task", "needs", "for", "folder"); err != nil {
 		return err
 	}
 	if len(a.pos) < 1 || len(a.pos) > 2 {
@@ -438,6 +518,24 @@ func cmdAdd(a args) error {
 		Needs: a.flags["needs"], For: a.get("for"), Created: time.Now()}
 	if a.has("task") || n.Needs != nil || n.For != "" {
 		n.Task = "ready"
+	}
+	notes, err := s.List()
+	if err != nil {
+		return err
+	}
+	folder := defaultFolder(a)
+	if folder == "" && !a.has("folder") && len(n.Needs) > 0 {
+		// Follow-up work goes where the work it follows is.
+		if i := slices.IndexFunc(notes, func(o Note) bool { return o.ID == n.Needs[0] }); i >= 0 {
+			folder = home(notes[i], folderIDs(notes))
+		}
+	}
+	if err := putIn(&n, folder, notes); err != nil {
+		return err
+	}
+	if folders := folderIDs(notes); n.Folder == "" && !a.has("folder") && len(folders) > 0 {
+		fmt.Fprintf(os.Stderr, "added at the top of the board. The folders are %s: fusen mv <id> <folder> puts it in one\n",
+			strings.Join(slices.Sorted(maps.Keys(folders)), ", "))
 	}
 	if len(a.pos) == 2 {
 		if n.Body, err = readBody(a.pos[1]); err != nil {
