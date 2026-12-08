@@ -36,7 +36,9 @@ Usage:
                              the folders and the notes in none, or what one
                              folder holds; --label looks in every folder.
                              Finished tasks are left out unless --all
-  fusen read <id>... [--json]
+  fusen read <id>... [--last N] [--json]
+                             --last N keeps a note's text and only the
+                             newest N replies under it
   fusen add <title> [body|-] [--as NAME] [--folder F] [--label L]... [--color C] [--wedo LIST]
   fusen edit <id>            open the note in $EDITOR
   fusen edit <id> [body|-] [--append] [--title T] [--as NAME] [--label L]... [--color C] [--wedo LIST]
@@ -470,8 +472,15 @@ func boolInt(b bool) int {
 }
 
 func cmdRead(a args) error {
-	if err := a.allow("json"); err != nil {
+	if err := a.allow("json", "last"); err != nil {
 		return err
+	}
+	last := -1
+	if a.has("last") {
+		var err error
+		if last, err = strconv.Atoi(a.get("last")); err != nil || last < 0 {
+			return errors.New("--last wants how many of the newest replies to keep, such as 3")
+		}
 	}
 	if len(a.pos) == 0 {
 		return errors.New("usage: fusen read <id>...")
@@ -485,6 +494,13 @@ func cmdRead(a args) error {
 		n, err := s.Get(id)
 		if err != nil {
 			return err
+		}
+		if last >= 0 {
+			if body, out := newestReplies(n.Body, last); out > 0 {
+				// Said on stderr so the note on stdout stays the note, and --json stays JSON.
+				n.Body = body
+				fmt.Fprintf(os.Stderr, "%s: %s left out (fusen read %s shows the whole thread)\n", id, replies(out), id)
+			}
 		}
 		notes = append(notes, n)
 	}
@@ -501,6 +517,13 @@ func cmdRead(a args) error {
 		os.Stdout.Write(n.encode())
 	}
 	return nil
+}
+
+func replies(k int) string {
+	if k == 1 {
+		return "1 earlier reply"
+	}
+	return fmt.Sprintf("%d earlier replies", k)
 }
 
 func cmdAdd(a args) error {

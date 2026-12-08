@@ -62,6 +62,7 @@ fusen add "Deploy to staging" "make deploy ENV=staging" --label how-to
 fusen ls                            # folders, and the open notes in none
 fusen ls --sort newest              # or oldest, changed, title; --all adds finished tasks
 fusen read deploy-to-staging
+fusen read deploy-to-staging --last 3   # its text, and only the newest three replies
 fusen edit deploy-to-staging "Check /healthz after." --append
 fusen edit deploy-to-staging        # opens it in $EDITOR
 ```
