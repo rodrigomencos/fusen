@@ -57,6 +57,8 @@ Tasks (a note with a task state is work someone can claim):
                              open tasks and who holds them; --done lists
                              finished ones, latest first
   fusen add <title> [body] --task [--needs ID]... [--for NAME]
+  fusen add <title> [what was done] --done
+                             record work that is already finished, in one step
   fusen edit <id> [--needs ID]... [--for NAME]
                              change what a task needs or who it is for
                              (--needs "" or --for "" clears it)
@@ -504,7 +506,7 @@ func cmdRead(a args) error {
 }
 
 func cmdAdd(a args) error {
-	if err := a.allow("as", "label", "color", "wedo", "task", "needs", "for", "folder"); err != nil {
+	if err := a.allow("as", "label", "color", "wedo", "task", "done", "needs", "for", "folder"); err != nil {
 		return err
 	}
 	if len(a.pos) < 1 || len(a.pos) > 2 {
@@ -518,6 +520,10 @@ func cmdAdd(a args) error {
 		Needs: a.flags["needs"], For: a.get("for"), Created: time.Now()}
 	if a.has("task") || n.Needs != nil || n.For != "" {
 		n.Task = "ready"
+	}
+	if a.has("done") {
+		// Work finished before anyone wrote it down: a done task from the start, with nothing to claim.
+		settle(&n, n.By, "done")
 	}
 	notes, err := s.List()
 	if err != nil {

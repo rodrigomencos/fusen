@@ -151,3 +151,16 @@ func TestPickTasks(t *testing.T) {
 		t.Error("--state stuck was accepted")
 	}
 }
+
+// Work that was finished before it was written down goes on the board done.
+func TestAddDone(t *testing.T) {
+	s := testBoard(t)
+	t.Chdir(s.root())
+	if err := run([]string{"add", "Fix the flaky test", "Pinned the clock.", "--done", "--as", "codex"}); err != nil {
+		t.Fatal(err)
+	}
+	n, err := s.Get("fix-the-flaky-test")
+	if err != nil || n.Task != "done" || n.By != "codex" || n.Finished.IsZero() || n.Holder != "" {
+		t.Fatalf("got %+v, %v", n, err)
+	}
+}
