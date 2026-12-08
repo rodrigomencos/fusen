@@ -64,6 +64,8 @@ fusen ls --sort newest              # or oldest, changed, title; --all adds fini
 fusen read deploy-to-staging
 fusen edit deploy-to-staging "Check /healthz after." --append
 fusen edit deploy-to-staging        # opens it in $EDITOR
+fusen rm deploy-to-staging
+fusen restore deploy-to-staging     # a removed note, or text an edit replaced, is kept a month
 ```
 
 A note is optional front matter followed by Markdown:
@@ -240,7 +242,7 @@ Done tasks are put away here too. Press `D` to show or hide them:
 | `notes/*.md` | The notes, folders among them. A finished task also records when, as `finished:` | Yes |
 | `layout.json` | Where notes sit on the canvas | Your choice |
 | `README.md` | The format, for agents reading the directory. `fusen init` refreshes it | Yes |
-| `.local/` | This machine's change log, bookmarks and lock | No (ignored) |
+| `.local/` | This machine's change log, bookmarks and lock, and what `rm` and edits took away in the last month | No (ignored) |
 
 ## Status
 

@@ -57,6 +57,8 @@ tasks; --all shows them, and --label L looks in every folder.
     fusen edit <id> "more" --append
     fusen reply <id> "text"           add a signed reply under a note
     fusen rm <id>
+    fusen restore <id>                bring back a removed note, or the text an
+                                      edit without --append replaced
 
 Write down what the next person would otherwise have to rediscover: decisions
 and why, open questions, how-tos you had to work out, what is in flight. Update
