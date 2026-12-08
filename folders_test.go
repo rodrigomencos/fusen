@@ -39,3 +39,13 @@ func TestFolders(t *testing.T) {
 		t.Fatalf("deleting a folder with a note in it: %v", err)
 	}
 }
+
+// Agents told to sign with --as put it on every command, the reading ones too.
+func TestEveryCommandTakesAs(t *testing.T) {
+	t.Chdir(testBoard(t).root())
+	for _, cmd := range []string{"ls", "tasks", "inbox"} {
+		if err := run([]string{cmd, "--as", "claude"}); err != nil {
+			t.Fatalf("fusen %s --as claude: %v", cmd, err)
+		}
+	}
+}

@@ -111,7 +111,7 @@ Agents:
                              the guide that teaches agents to keep a board
 
 --wedo shows a wedo checklist on the card: one of wedo's lists by name, or a
-list file inside the project. A body of "-" is read from standard input. --as says who is writing (default
+list file inside the project. A body of "-" is read from standard input. --as says who is writing or asking, on any command (default
 $FUSEN_AS, then $USER). --folder on add, plan and claim defaults to
 $FUSEN_FOLDER; a task added with --needs and no folder goes in the folder of
 the task it needs.
@@ -143,6 +143,11 @@ func run(argv []string) error {
 	if a.has("help") || cmd == "help" {
 		fmt.Print(usage)
 		return nil
+	}
+	// --as names the caller on every command: the ones that only read use it
+	// to tell what is waiting on whoever asks.
+	if a.has("as") {
+		os.Setenv("FUSEN_AS", a.get("as"))
 	}
 	err = dispatch(cmd, a)
 	// Whatever just changed, by this command or by hand since the last one, goes into the log.
@@ -269,9 +274,10 @@ func (a args) only(names ...string) args {
 }
 
 // allow rejects flags the command does not take, so a typo is not ignored.
+// Every command takes --as.
 func (a args) allow(names ...string) error {
 	for name := range a.flags {
-		if !slices.Contains(names, name) {
+		if name != "as" && !slices.Contains(names, name) {
 			return fmt.Errorf("unknown flag --%s", name)
 		}
 	}

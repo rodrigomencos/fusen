@@ -31,7 +31,7 @@ command, from anywhere inside the project.
 
 ## Say who you are
 
-Give every command that writes a name with --as, or export FUSEN_AS once:
+Every command takes --as with your name, or export FUSEN_AS once:
 
     export FUSEN_AS=claude
 
