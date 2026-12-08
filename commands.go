@@ -275,6 +275,7 @@ func cmdTask(verb string, a args) error {
 		switch verb {
 		case "reply":
 			answer(n, who, text)
+			keep(n, who)
 			return nil
 		case "reopen":
 			settle(n, who, "ready")

@@ -183,6 +183,18 @@ func renew(n *Note, who string, lease time.Duration) error {
 	return nil
 }
 
+// keep gives whoever holds a task a fresh lease when they write to it: a
+// reply or an edit shows they are still on it. A longer lease is not cut
+// short, and a task someone else has taken since stays theirs.
+func keep(n *Note, who string) {
+	if n.Task != "claimed" || !strings.EqualFold(n.Holder, who) {
+		return
+	}
+	if until := time.Now().Add(defaultLease); until.After(n.Until) {
+		n.Until = until
+	}
+}
+
 // calledOff is the error for working on a task that was canceled meanwhile.
 func calledOff(n Note) error {
 	if n.Task == "canceled" {

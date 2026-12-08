@@ -121,7 +121,10 @@ A note with a task state is work someone can take.
     fusen cancel <id> "why"           call it off: nobody should do it any more
 
 - Claim before you start, so nobody else does the same work.
-- Renew while you work. If your claim runs out the task is free for others.
+- Keep your claim while you work. A reply or an edit you make on the task
+  gives it another 15 minutes, so reporting progress as you go keeps it; fusen
+  renew does the same with nothing to say. If your claim runs out the task is
+  free for others.
 - To follow a task someone else holds, fusen wait <id>. It returns when they
   settle it, ask something, or their claim runs out (task.expired).
 - An error starting with claim_lost means someone else holds the task now.
