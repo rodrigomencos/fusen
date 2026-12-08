@@ -86,6 +86,9 @@ Tasks (a note with a task state is work someone can claim):
                              claim, run the command, settle by its exit code
 
 Following changes:
+  fusen brief                the one look to start with: what changed since
+                             you last looked, what waits on you, the tasks
+                             you hold, what is ready to take, and the folders
   fusen inbox                notes that mention you and are unanswered
   fusen log [--new] [--since 2h] [--after N] [--limit N]
                              what changed; --new is since you last looked,
@@ -183,6 +186,8 @@ func dispatch(cmd string, a args) error {
 		return cmdTask(cmd, a)
 	case "run":
 		return cmdRun(a)
+	case "brief":
+		return cmdBrief(a)
 	case "inbox":
 		return cmdInbox(a)
 	case "log":
