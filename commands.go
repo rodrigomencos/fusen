@@ -455,8 +455,22 @@ func cmdInbox(a args) error {
 }
 
 func cmdLog(a args) error {
-	if err := a.allow("as", "after", "new", "limit", "all", "json"); err != nil {
+	if err := a.allow("as", "after", "new", "since", "limit", "all", "json"); err != nil {
 		return err
+	}
+	var since time.Time
+	if a.has("since") {
+		// A span of time needs no bookmark, so it reads the same for everyone.
+		span, days := a.get("since"), 0
+		if d, ok := strings.CutSuffix(span, "d"); ok {
+			days, _ = strconv.Atoi(d)
+			span = "0"
+		}
+		d, err := time.ParseDuration(span)
+		if err != nil || d+time.Duration(days)*24*time.Hour <= 0 {
+			return fmt.Errorf("--since wants how far back to look, such as 2h or 3d")
+		}
+		since = time.Now().Add(-d - time.Duration(days)*24*time.Hour)
 	}
 	s, err := openStore()
 	if err != nil {
@@ -484,6 +498,12 @@ func cmdLog(a args) error {
 	events, err := s.Events(after, a.has("all"))
 	if err != nil {
 		return err
+	}
+	if a.has("since") {
+		events = slices.DeleteFunc(events, func(e Event) bool { return e.At.Before(since) })
+		if !a.has("limit") {
+			limit = len(events)
+		}
 	}
 	if len(events) > limit {
 		events = events[len(events)-limit:]

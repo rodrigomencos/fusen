@@ -82,8 +82,9 @@ Tasks (a note with a task state is work someone can claim):
 
 Following changes:
   fusen inbox                notes that mention you and are unanswered
-  fusen log [--new] [--after N] [--limit N]
-                             what changed; --new is since you last looked
+  fusen log [--new] [--since 2h] [--after N] [--limit N]
+                             what changed; --new is since you last looked,
+                             --since 2h in the last two hours (or 3d)
   fusen wait [<id>...] [--mentions] [--timeout 9m]
                              return when someone else changes something
   fusen tail [<id>...]       print changes as they happen
@@ -97,6 +98,10 @@ list file inside the project. A body of "-" is read from standard input. --as sa
 $FUSEN_AS, then $USER). --folder on add, plan and claim defaults to
 $FUSEN_FOLDER; a task added with --needs and no folder goes in the folder of
 the task it needs.
+
+"Since you last looked" is kept per name. Sessions that share a name each get
+their own when they say which one they are in $FUSEN_SESSION; Claude Code
+sessions are told apart without it.
 
 Notes are Markdown files in .fusen/notes/, found from the current directory
 upward. Agents can also read and edit those files directly: see .fusen/README.md.

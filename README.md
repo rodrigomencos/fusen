@@ -207,6 +207,7 @@ until they reply.
 
 ```sh
 fusen log --new      # since you last looked
+fusen log --since 2h # in the last two hours, whoever looked last
 fusen tail           # as it happens
 ```
 
@@ -214,6 +215,10 @@ Notes edited by hand are logged too: the log is built by comparing the notes
 with what they were, not by the commands that change them. A claim that runs
 out is logged as well, as `task.expired`, so whoever is waiting on a task with
 `fusen wait <id>` hears when the agent holding it went away.
+
+"Since you last looked" is kept per name. When several sessions share a name,
+each keeps its own once it says which one it is in `FUSEN_SESSION`; Claude Code
+sessions are told apart without it.
 
 ## Checklists from wedo
 

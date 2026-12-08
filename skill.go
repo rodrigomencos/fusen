@@ -39,12 +39,17 @@ Pick a name that tells you apart from other agents in this project (claude,
 codex, worker-2). Without one you write as the machine's user, who is the
 person you work for, and claims and mentions stop working properly.
 
+Sessions that share a name still get their own "since you last looked". Claude
+Code sessions are told apart on their own; anything else can export
+FUSEN_SESSION with a value of its own for the run.
+
 ## When you start
 
     fusen ls                  the folders, and the open notes in none
     fusen ls <folder>         what one folder holds
     fusen read <id>           one note in full; a folder's note says what it is for
     fusen log --new           what changed since you last looked
+    fusen log --since 2h      what changed in the last two hours (or 3d)
     fusen inbox               notes that mention you and are still unanswered
 
 Read the notes that relate to your task before you begin: the folder it
