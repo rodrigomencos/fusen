@@ -41,6 +41,12 @@ person you work for, and claims and mentions stop working properly.
 
 ## When you start
 
+    fusen brief               what changed since you last looked, what waits
+                              on you, your tasks, what is ready, the folders
+
+That is the one command to run first. It stays a few lines long on any board,
+and names the command that shows the rest of each part:
+
     fusen ls                  the folders, and the open notes in none
     fusen ls <folder>         what one folder holds
     fusen read <id>           one note in full; a folder's note says what it is for

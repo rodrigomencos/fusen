@@ -204,8 +204,35 @@ until they reply.
 ### What changed
 
 ```sh
+fusen brief          # the one look at the start of a session
 fusen log --new      # since you last looked
 fusen tail           # as it happens
+```
+
+`fusen brief` is what an agent runs first. It stays a few lines long however
+large the board is, and names the command that shows the rest of each part:
+
+```
+$ fusen brief
+shop board, as claude
+
+Since you last looked: 6 changes in 2 notes
+  cap-on-collected-perks  replied by alex
+  rate-limit-the-checkout-api  claimed, replied ×3, done by codex
+
+Waiting on you:
+  cap-on-collected-perks  @claude 50 is fine. Use the badge limit constant.
+
+Yours:
+  cap-on-collected-perks  claimed until 13:25
+
+Ready to take: 2 of 5 open tasks
+  review-the-rate-limiter
+  show-perks-at-checkout
+
+Folders:
+  checkout  3 open, 2 notes, 12 done
+  perks  1 needs you, 2 open
 ```
 
 Notes edited by hand are logged too: the log is built by comparing the notes
