@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -256,19 +257,43 @@ func (s Store) Cursor() int {
 
 // Each name has a bookmark: the last event its owner was shown. It is what
 // lets an agent ask for only what is new without keeping a cursor itself.
+//
+// Several sessions often write under one name, and with one bookmark between
+// them each would miss what another was already shown. So a session that
+// says which one it is keeps a bookmark of its own: in $FUSEN_SESSION, or the
+// way Claude Code tells its sessions apart.
+
+var reNotInName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+func seenName(who string) string {
+	session := reNotInName.ReplaceAllString(cmp.Or(os.Getenv("FUSEN_SESSION"), os.Getenv("CLAUDE_CODE_SESSION_ID")), "-")
+	if session == "" {
+		return strings.ToLower(who)
+	}
+	return strings.ToLower(who) + "~" + session[:min(len(session), 40)]
+}
 
 func (s Store) bookmark(who string) (int, bool) {
-	data, err := os.ReadFile(s.local("seen/" + strings.ToLower(who)))
+	data, err := os.ReadFile(s.local("seen/" + seenName(who)))
 	n, convErr := strconv.Atoi(strings.TrimSpace(string(data)))
 	return n, err == nil && convErr == nil
 }
 
 func (s Store) setBookmark(who string, n int) error {
-	if !validID(who) {
+	name := seenName(who)
+	if !validID(name) {
 		return fmt.Errorf("invalid name %q", who)
 	}
 	if err := os.MkdirAll(s.local("seen"), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(s.local("seen/"+strings.ToLower(who)), []byte(strconv.Itoa(n)), 0o644)
+	// A session ends without saying so: its bookmark goes once it is a month old.
+	if entries, err := os.ReadDir(s.local("seen")); err == nil && strings.Contains(name, "~") {
+		for _, e := range entries {
+			if info, err := e.Info(); err == nil && strings.Contains(e.Name(), "~") && time.Since(info.ModTime()) > 30*24*time.Hour {
+				os.Remove(s.local("seen/" + e.Name()))
+			}
+		}
+	}
+	return os.WriteFile(s.local("seen/"+name), []byte(strconv.Itoa(n)), 0o644)
 }

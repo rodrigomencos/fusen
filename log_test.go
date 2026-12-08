@@ -79,6 +79,26 @@ func TestLiveClaimIsNotExpired(t *testing.T) {
 	}
 }
 
+// Two sessions under one name each keep their own place in the log.
+func TestBookmarkPerSession(t *testing.T) {
+	s := testBoard(t)
+	t.Setenv("FUSEN_SESSION", "one")
+	if err := s.setBookmark("claude", 7); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FUSEN_SESSION", "two/../x")
+	if _, ok := s.bookmark("claude"); ok {
+		t.Fatal("a new session started from another session's bookmark")
+	}
+	if err := s.setBookmark("claude", 9); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FUSEN_SESSION", "one")
+	if n, _ := s.bookmark("claude"); n != 7 {
+		t.Fatalf("session one reads %d, want 7", n)
+	}
+}
+
 // What was there before the log's first look is not news, even a claim that already ran out.
 func TestFirstLookTakesStock(t *testing.T) {
 	s := testBoard(t)
