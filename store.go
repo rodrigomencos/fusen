@@ -188,8 +188,8 @@ func (s Store) Save(n Note) (Note, error) {
 	return s.Get(n.ID)
 }
 
-// Delete removes a note. A folder goes only once it is empty, so removing one
-// never takes the notes in it along.
+// Delete removes a note, keeping a copy for fusen restore. A folder goes only
+// once it is empty, so removing one never takes the notes in it along.
 func (s Store) Delete(id string) error {
 	if !validID(id) {
 		return fmt.Errorf("invalid note id %q", id)
@@ -202,6 +202,9 @@ func (s Store) Delete(id string) error {
 		if k := len(inFolder(id, notes)); k > 0 {
 			return fmt.Errorf("folder_not_empty: %s holds %d notes. Move them out first (fusen mv <id>... /) or remove them", id, k)
 		}
+	}
+	if err := s.trash(id); err != nil {
+		return err
 	}
 	return os.Remove(s.path(id))
 }

@@ -41,6 +41,9 @@ Usage:
   fusen edit <id>            open the note in $EDITOR
   fusen edit <id> [body|-] [--append] [--title T] [--as NAME] [--label L]... [--color C] [--wedo LIST]
   fusen rm <id>...
+  fusen restore [<id>]       bring back a note that was removed, or the text
+                             an edit replaced; with no id, list what is kept
+                             (for a month)
   fusen reply <id> <text|->  add a signed reply under a note
 
 Folders (each opens onto a canvas of its own):
@@ -145,6 +148,8 @@ func dispatch(cmd string, a args) error {
 		return cmdAdd(a)
 	case "edit":
 		return cmdEdit(a)
+	case "restore":
+		return cmdRestore(a)
 	case "rm":
 		return cmdRemove(a)
 	case "mkdir":
@@ -583,6 +588,15 @@ func cmdEdit(a args) error {
 		if len(a.pos) == 2 {
 			if a.has("append") && n.Body != "" {
 				body = n.Body + "\n" + body
+			} else if n.Body != "" && trimBody(body) != n.Body {
+				// New text in place of the old: the old is kept, in case it was written
+				// from a read that someone else has added to since.
+				if err := s.trash(n.ID); err != nil {
+					return err
+				}
+				if who := author(a.get("as")); n.By != "" && !strings.EqualFold(n.By, who) {
+					fmt.Fprintf(os.Stderr, "replaced text last written by %s: fusen restore %s brings it back\n", n.By, n.ID)
+				}
 			}
 			n.Body = body
 		}
