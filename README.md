@@ -13,11 +13,15 @@ A board of sticky notes that lives in your project, kept by you and your agents.
 |---|---|
 | Every new agent session rediscovers how the project works. | Decisions, how-tos and open questions sit in notes that the next session reads first. |
 | Two agents pick up the same piece of work. | An agent claims a task before starting. Of two claims made at the same moment, one wins and the other is told who holds it. |
-| An agent dies halfway and its work is stuck as "in progress". | A claim is a 15-minute lease. If it is not renewed, the task goes back to the queue on its own. |
+| An agent dies halfway and its work is stuck as "in progress". | A claim is a 15-minute lease that the agent's own replies keep alive. Once it stops writing, the task goes back to the queue on its own. |
 | A stuck agent guesses, or stops without telling you. | It parks the task on a question and waits. The note shows "needs you" on your canvas, and your reply hands the task back. |
 | You can't tell what your agents are doing right now. | One canvas shows every note and task, who holds what, and what is waiting on you. It updates within half a second of an agent writing. |
-| You have to ask each agent what changed while you were away. | `fusen log --new` lists what changed since you, or that agent, last looked. |
+| You have to ask each agent what changed while you were away. | `fusen log --new` lists what changed since you, or that agent's session, last looked. |
+| Every session starts by reading the whole board, and the board grows every week. | `fusen brief` is one short look: what changed, what waits on the agent, its tasks, and what is ready to take. It stays a few lines long on any board. |
+| A finished task leaves steps for you that nobody sees again. | `fusen todo` lists every unticked checklist line on the board, those of finished tasks included. |
 | A busy board turns into a wall of notes nobody can scan. | Folders gather one project or theme each. The top of the board shows a folder as one card, with what it holds and whether anything in it needs you. |
+| The board drifts: numbered titles, notes nobody updates, tasks waiting on work that was called off. | `fusen doctor` reports what is out of order, each with the command that fixes it. |
+| An agent removes a note, or writes over one, that someone still needed. | What `rm` and replacing edits take away is kept for a month, and `fusen restore` brings it back. |
 | Shared context lives in a hosted tool, away from the code. | Notes are Markdown files in `.fusen/notes/`. They diff in git and travel with the repo. |
 | Each agent tool needs its own integration. | Anything that can run a command or edit a file can use it. One skill teaches Claude Code and Codex the habits. |
 
@@ -66,8 +70,12 @@ fusen read deploy-to-staging --last 3   # its text, and only the newest three re
 fusen edit deploy-to-staging "Check /healthz after." --append
 fusen edit deploy-to-staging        # opens it in $EDITOR
 fusen rm deploy-to-staging
-fusen restore deploy-to-staging     # a removed note, or text an edit replaced, is kept a month
+fusen restore deploy-to-staging     # bring it back
 ```
+
+`fusen rm` keeps a copy of the note for a month, and so does an edit that
+replaces a note's text instead of adding to it. `fusen restore` lists what is
+kept, and `fusen restore <id>` brings the newest copy back.
 
 A note is optional front matter followed by Markdown:
 
@@ -82,6 +90,11 @@ color: yellow
 - [x] Tag the build
 - [ ] Smoke test checkout
 ```
+
+## Checklists
+
+A checklist is plain Markdown in a note: lines of `- [ ] item`. Tick one on the
+canvas, or from the command line.
 
 `fusen todo` gathers the unticked lines from every note, finished tasks
 included, so what a task left for you is not lost when the task leaves the
@@ -99,6 +112,10 @@ release-checklist  Release checklist
 
 `fusen todo <id|folder>` narrows it to one note or folder, and
 `fusen check release-checklist 2` ticks a line off.
+
+A note can show a [wedo](https://github.com/rodrigomencos/wedo) checklist under its
+text, live, with `wedo: <list>` in its front matter or `--wedo <list>`. This is
+optional: plain `- [ ]` lines in a note need nothing else.
 
 ## Folders
 
@@ -141,28 +158,6 @@ an agent reuses one instead of starting a near-duplicate. A task added with
 `--needs` goes in the folder of the task it needs. `FUSEN_FOLDER` sets the
 folder for `add`, `plan` and `claim`, for an agent that works in one folder.
 
-`fusen doctor` reads the board for what has drifted, and gives the command
-that fixes each thing. It changes nothing itself:
-
-```
-$ fusen doctor
-claim_ran_out  rate-limit-the-checkout-api: codex's claim ran out 2d ago
-    fusen release rate-limit-the-checkout-api puts it back in the queue; codex can claim it again to go on
-label_without_folder  6 open notes at the top of the board carry the label perks: cap-on-collected-perks, …
-    if they are one piece of work: fusen mkdir "perks" "what it is for", then fusen mv --label perks perks
-needs_canceled  review-the-rate-limiter waits on old-limiter, which is canceled and will not finish
-    fusen reopen old-limiter, or fusen edit review-the-rate-limiter --needs "", or fusen cancel review-the-rate-limiter "why"
-numbered_titles  4 notes are titled "Perks N: …": perks-1-schema, perks-2-backfill, perks-3-checkout, perks-4-emails
-    fusen edit <id> --title "…" without the number, and --needs <id> where one has to come first
-stale  3 open notes were not written to in 30 days, the oldest in 52: deploy-to-staging, …
-    fusen read each, then update it, or fusen rm it if it is no longer true
-
-5 to look at. Nothing was changed.
-```
-
-It also reports a `folder:` that names no folder, "Next:" and "Done:" in
-titles, and open notes too long to read in one go.
-
 ## Agents
 
 Install the skill once, and agents learn to keep a board in any project that
@@ -176,7 +171,37 @@ fusen skill show      # the guide they follow
 Give each agent its own name so claims and mentions can tell them apart:
 
 ```sh
-export FUSEN_AS=claude
+export FUSEN_AS=claude       # or --as claude, which every command takes
+```
+
+### Starting a session
+
+`fusen brief` is what an agent runs first. It says what changed since that
+session last looked, what waits on it, the tasks it holds, what is ready to
+take, and what each folder holds. It stays a few lines long however
+large the board is, and names the command that shows the rest of each part:
+
+```
+$ fusen brief
+shop board, as claude
+
+Since you last looked: 6 changes in 2 notes
+  cap-on-collected-perks  replied by alex
+  rate-limit-the-checkout-api  claimed, replied ×3, done by codex
+
+Waiting on you:
+  cap-on-collected-perks  @claude 50 is fine. Use the badge limit constant.
+
+Yours:
+  cap-on-collected-perks  claimed until 13:25
+
+Ready to take: 2 of 5 open tasks
+  review-the-rate-limiter
+  show-perks-at-checkout
+
+Folders:
+  checkout  3 open, 2 notes, 12 done
+  perks  1 needs you, 2 open
 ```
 
 ### Tasks
@@ -204,6 +229,10 @@ review-the-rate-limiter      waiting on rate-limit-the-checkout-api  codex   che
 
 Two agents claiming the same task at the same moment get one winner. The other
 is told who holds it and until when.
+
+A claim lasts 15 minutes. Every reply or edit its holder makes on the task
+renews it, so an agent that reports progress keeps its task, and one that went
+away loses it.
 
 `fusen run <id> -- <command>` claims a task, runs the command, keeps the claim
 alive while it runs, and settles the task by the command's exit code.
@@ -247,36 +276,9 @@ until they reply.
 ### What changed
 
 ```sh
-fusen brief          # the one look at the start of a session
 fusen log --new      # since you last looked
 fusen log --since 2h # in the last two hours, whoever looked last
 fusen tail           # as it happens
-```
-
-`fusen brief` is what an agent runs first. It stays a few lines long however
-large the board is, and names the command that shows the rest of each part:
-
-```
-$ fusen brief
-shop board, as claude
-
-Since you last looked: 6 changes in 2 notes
-  cap-on-collected-perks  replied by alex
-  rate-limit-the-checkout-api  claimed, replied ×3, done by codex
-
-Waiting on you:
-  cap-on-collected-perks  @claude 50 is fine. Use the badge limit constant.
-
-Yours:
-  cap-on-collected-perks  claimed until 13:25
-
-Ready to take: 2 of 5 open tasks
-  review-the-rate-limiter
-  show-perks-at-checkout
-
-Folders:
-  checkout  3 open, 2 notes, 12 done
-  perks  1 needs you, 2 open
 ```
 
 Notes edited by hand are logged too: the log is built by comparing the notes
@@ -288,11 +290,29 @@ out is logged as well, as `task.expired`, so whoever is waiting on a task with
 each keeps its own once it says which one it is in `FUSEN_SESSION`; Claude Code
 sessions are told apart without it.
 
-## Checklists from wedo
+## Keeping the board in order
 
-A note can show a [wedo](https://github.com/rodrigomencos/wedo) checklist under its
-text, live, with `wedo: <list>` in its front matter or `--wedo <list>`. This is
-optional: plain `- [ ]` lines in a note need nothing else.
+`fusen doctor` reads the board for what has drifted, and gives the command
+that fixes each thing. It changes nothing itself:
+
+```
+$ fusen doctor
+claim_ran_out  rate-limit-the-checkout-api: codex's claim ran out 2d ago
+    fusen release rate-limit-the-checkout-api puts it back in the queue; codex can claim it again to go on
+label_without_folder  6 open notes at the top of the board carry the label perks: cap-on-collected-perks, …
+    if they are one piece of work: fusen mkdir "perks" "what it is for", then fusen mv --label perks perks
+needs_canceled  review-the-rate-limiter waits on old-limiter, which is canceled and will not finish
+    fusen reopen old-limiter, or fusen edit review-the-rate-limiter --needs "", or fusen cancel review-the-rate-limiter "why"
+numbered_titles  4 notes are titled "Perks N: …": perks-1-schema, perks-2-backfill, perks-3-checkout, perks-4-emails
+    fusen edit <id> --title "…" without the number, and --needs <id> where one has to come first
+stale  3 open notes were not written to in 30 days, the oldest in 52: deploy-to-staging, …
+    fusen read each, then update it, or fusen rm it if it is no longer true
+
+5 to look at. Nothing was changed.
+```
+
+It also reports a `folder:` that names no folder, "Next:" and "Done:" in
+titles, and open notes too long to read in one go.
 
 ## The terminal canvas
 
