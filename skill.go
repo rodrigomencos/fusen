@@ -113,6 +113,9 @@ A note with a task state is work someone can take.
     fusen tasks --for <name>          the ones set aside for you
     fusen tasks --folder <folder>     the ones in one folder
     fusen add "Title" "what done looks like" --task [--needs <id>] [--for <name>]
+    fusen add "Title" "what you did" --done
+                                      work already finished that was never on
+                                      the board: one step, nothing to claim
     fusen claim <id>                  take one; or fusen claim with no id for the oldest ready one
     fusen renew <id>                  keep it: a claim lasts 15 minutes
     fusen done <id> "what you did"

@@ -171,6 +171,7 @@ fusen add "Review the rate limiter" --task --needs rate-limit-the-checkout-api -
 fusen claim                  # take the oldest ready task
 fusen renew <id>             # a claim lasts 15 minutes; a reply by its holder renews it too
 fusen done <id> "what was done"
+fusen add "Fix the flaky test" "Pinned the clock." --done   # already finished: one step
 fusen cancel <id> "why"      # nobody should do it any more
 fusen tasks                  # open tasks and who holds them
 fusen tasks --done           # finished ones, latest first
