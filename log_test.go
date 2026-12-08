@@ -50,6 +50,14 @@ func TestExpiredClaimIsLogged(t *testing.T) {
 		t.Fatalf("a second look logged %v", events)
 	}
 
+	// Nor does a reply under the task while its claim is still the one that ran out.
+	change(t, s, "fix", func(n *Note, _ []Note) error { addReply(n, "alex", "still on it?"); return nil })
+	syncBoard(t, s)
+	if events := eventsAfter(t, s, cursor); len(events) != 1 || events[0].Type != "replied" {
+		t.Fatalf("a reply to a task whose claim ran out logged %v", events)
+	}
+	cursor = s.Cursor()
+
 	// Taken again by the same agent, that is a new claim, and it can run out again.
 	change(t, s, "fix", func(n *Note, notes []Note) error { return claim(n, notes, "codex", time.Minute) })
 	syncBoard(t, s)
