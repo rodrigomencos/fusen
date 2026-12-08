@@ -144,7 +144,7 @@ fusen add "Rate limit the checkout API" "Done when the tests pass." --task
 fusen add "Review the rate limiter" --task --needs rate-limit-the-checkout-api --for codex
 
 fusen claim                  # take the oldest ready task
-fusen renew <id>             # a claim lasts 15 minutes
+fusen renew <id>             # a claim lasts 15 minutes; a reply by its holder renews it too
 fusen done <id> "what was done"
 fusen cancel <id> "why"      # nobody should do it any more
 fusen tasks                  # open tasks and who holds them

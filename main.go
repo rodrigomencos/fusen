@@ -65,7 +65,8 @@ Tasks (a note with a task state is work someone can claim):
                              task's needs can name others in it by key
   fusen claim [<id>] [--lease 15m] [--wait 10m] [--label L]... [--folder F]
                              take a task, or the oldest ready one
-  fusen renew <id>           keep a claim past its lease
+  fusen renew <id>           keep a claim past its lease; a reply or an edit
+                             by whoever holds the task renews it too
   fusen done <id> [result]   finish it
   fusen fail <id> <reason>
   fusen cancel <id> <reason> call it off: nobody should do it any more
@@ -606,6 +607,7 @@ func cmdEdit(a args) error {
 			n.For = a.get("for")
 		}
 		n.By = author(a.get("as"))
+		keep(n, n.By)
 		return nil
 	})
 	return err

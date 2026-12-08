@@ -99,6 +99,21 @@ func TestCancel(t *testing.T) {
 	}
 }
 
+// Writing to a task you hold keeps the claim; someone else's reply does not.
+func TestHolderWriteRenews(t *testing.T) {
+	s := testBoard(t)
+	almost := time.Now().Add(time.Second)
+	save(t, s, Note{ID: "fix", Title: "Fix it", Task: "claimed", Holder: "codex", Until: almost})
+	n := change(t, s, "fix", func(n *Note, _ []Note) error { addReply(n, "alex", "how is it going?"); keep(n, "alex"); return nil })
+	if !n.Until.Equal(almost.Truncate(time.Second)) {
+		t.Fatalf("someone else's reply moved the lease to %v", n.Until)
+	}
+	n = change(t, s, "fix", func(n *Note, _ []Note) error { addReply(n, "codex", "halfway"); keep(n, "codex"); return nil })
+	if n.Until.Before(time.Now().Add(defaultLease - time.Minute)) {
+		t.Fatalf("the holder's reply left the lease at %v", n.Until)
+	}
+}
+
 func TestCancelPlainNote(t *testing.T) {
 	s := testBoard(t)
 	save(t, s, Note{ID: "idea", Title: "An idea"})
