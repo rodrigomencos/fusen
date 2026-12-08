@@ -124,6 +124,28 @@ an agent reuses one instead of starting a near-duplicate. A task added with
 `--needs` goes in the folder of the task it needs. `FUSEN_FOLDER` sets the
 folder for `add`, `plan` and `claim`, for an agent that works in one folder.
 
+`fusen doctor` reads the board for what has drifted, and gives the command
+that fixes each thing. It changes nothing itself:
+
+```
+$ fusen doctor
+claim_ran_out  rate-limit-the-checkout-api: codex's claim ran out 2d ago
+    fusen release rate-limit-the-checkout-api puts it back in the queue; codex can claim it again to go on
+label_without_folder  6 open notes at the top of the board carry the label perks: cap-on-collected-perks, …
+    if they are one piece of work: fusen mkdir "perks" "what it is for", then fusen mv --label perks perks
+needs_canceled  review-the-rate-limiter waits on old-limiter, which is canceled and will not finish
+    fusen reopen old-limiter, or fusen edit review-the-rate-limiter --needs "", or fusen cancel review-the-rate-limiter "why"
+numbered_titles  4 notes are titled "Perks N: …": perks-1-schema, perks-2-backfill, perks-3-checkout, perks-4-emails
+    fusen edit <id> --title "…" without the number, and --needs <id> where one has to come first
+stale  3 open notes were not written to in 30 days, the oldest in 52: deploy-to-staging, …
+    fusen read each, then update it, or fusen rm it if it is no longer true
+
+5 to look at. Nothing was changed.
+```
+
+It also reports a `folder:` that names no folder, "Next:" and "Done:" in
+titles, and open notes too long to read in one go.
+
 ## Agents
 
 Install the skill once, and agents learn to keep a board in any project that

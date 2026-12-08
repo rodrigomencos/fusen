@@ -92,6 +92,9 @@ Following changes:
   fusen tail [<id>...]       print changes as they happen
 
 Agents:
+  fusen doctor [--stale DAYS] [--json]
+                             what is out of order on the board, each with the
+                             command that fixes it; it changes nothing itself
   fusen skill [show|setup|remove|status]
                              the guide that teaches agents to keep a board
 
@@ -165,6 +168,8 @@ func dispatch(cmd string, a args) error {
 		return cmdMove(a)
 	case "tidy":
 		return cmdTidy(a)
+	case "doctor":
+		return cmdDoctor(a)
 	case "tasks":
 		return cmdTasks(a)
 	case "claim":
