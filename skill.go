@@ -78,7 +78,16 @@ and why, open questions, how-tos you had to work out, what is in flight. Update
 a note in place instead of adding a near-duplicate, and delete one once it is
 no longer true. Keep them short. Never put secrets on the board.
 
-A checklist is Markdown in the note: lines of "- [ ] item".
+A checklist is Markdown in the note: lines of "- [ ] item". Put what waits on
+the person there, one step per line, and tick a line when it is done:
+
+    fusen todo                        every unticked item on the board, numbered
+    fusen todo <id|folder>            the ones in one note, or one folder
+    fusen check <id> <number>         tick one off (fusen uncheck unticks it)
+
+fusen todo also reads finished tasks, which fusen ls leaves out, so what was
+left open on them is not lost. Before you tell the person something waits on
+them, check it is not already there.
 
 ## Folders
 

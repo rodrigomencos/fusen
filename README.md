@@ -83,6 +83,23 @@ color: yellow
 - [ ] Smoke test checkout
 ```
 
+`fusen todo` gathers the unticked lines from every note, finished tasks
+included, so what a task left for you is not lost when the task leaves the
+canvas:
+
+```
+$ fusen todo
+welcome-email  Improve the welcome email  (done)
+   2 [ ] Create the template in SendGrid and set WELCOME_TEMPLATE_ID
+release-checklist  Release checklist
+   2 [ ] Smoke test checkout
+
+2 open in 2 notes. fusen check <id> <number> ticks one off
+```
+
+`fusen todo <id|folder>` narrows it to one note or folder, and
+`fusen check release-checklist 2` ticks a line off.
+
 ## Folders
 
 A folder gathers the notes and tasks of one project or theme: "Crew feed",

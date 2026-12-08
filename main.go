@@ -47,6 +47,12 @@ Usage:
                              an edit replaced; with no id, list what is kept
                              (for a month)
   fusen reply <id> <text|->  add a signed reply under a note
+  fusen todo [<id|folder>] [--label L] [--all] [--json]
+                             the unticked "- [ ] item" lines of every note,
+                             finished tasks included, each with its number;
+                             --all lists the ticked ones too
+  fusen check <id> <number>...
+                             tick items off; fusen uncheck unticks them
 
 Folders (each opens onto a canvas of its own):
   fusen mkdir <title> [body|-] [--as NAME] [--label L]... [--color C]
@@ -160,6 +166,10 @@ func dispatch(cmd string, a args) error {
 		return cmdList(a)
 	case "read":
 		return cmdRead(a)
+	case "todo":
+		return cmdTodo(a)
+	case "check", "uncheck":
+		return cmdCheck(cmd, a)
 	case "add":
 		return cmdAdd(a)
 	case "edit":
