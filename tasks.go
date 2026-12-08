@@ -271,6 +271,21 @@ func lastReply(body string) string {
 	return strings.TrimSpace(body[all[len(all)-1][1]:])
 }
 
+// newestReplies shortens a note's text to what comes before its replies and
+// the newest k of them. It also says how many replies it left out.
+func newestReplies(body string, k int) (string, int) {
+	all := reReply.FindAllStringIndex(body, -1)
+	out := len(all) - max(k, 0)
+	if out <= 0 {
+		return body, 0
+	}
+	short := trimBody(body[:all[0][0]])
+	if out < len(all) {
+		short += "\n\n" + body[all[out][0]:]
+	}
+	return short, out
+}
+
 var (
 	reMention    = regexp.MustCompile(`(?:^|[^\w@./-])@([A-Za-z0-9][\w.-]*)`)
 	reInlineCode = regexp.MustCompile("`[^`\n]*`")

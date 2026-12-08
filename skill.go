@@ -48,6 +48,8 @@ FUSEN_SESSION with a value of its own for the run.
     fusen ls                  the folders, and the open notes in none
     fusen ls <folder>         what one folder holds
     fusen read <id>           one note in full; a folder's note says what it is for
+    fusen read <id> --last 3  its text and the newest replies only, for a note
+                              with a long thread under it
     fusen log --new           what changed since you last looked
     fusen log --since 2h      what changed in the last two hours (or 3d)
     fusen inbox               notes that mention you and are still unanswered

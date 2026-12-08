@@ -106,6 +106,23 @@ func TestCancelPlainNote(t *testing.T) {
 	wantErr(t, err, "not_a_task")
 }
 
+func TestNewestReplies(t *testing.T) {
+	n := Note{Body: "What done looks like."}
+	for _, text := range []string{"one", "two", "three"} {
+		addReply(&n, "codex", text)
+	}
+	short, out := newestReplies(n.Body, 1)
+	if out != 2 || !strings.HasPrefix(short, "What done looks like.\n\n**codex**") || !strings.HasSuffix(short, "three") || strings.Contains(short, "two") {
+		t.Fatalf("left out %d:\n%s", out, short)
+	}
+	if short, out := newestReplies(n.Body, 0); out != 3 || short != "What done looks like." {
+		t.Fatalf("--last 0 left out %d: %q", out, short)
+	}
+	if short, out := newestReplies(n.Body, 5); out != 0 || short != n.Body {
+		t.Fatalf("a short thread was cut: %d", out)
+	}
+}
+
 func TestPickTasks(t *testing.T) {
 	now := time.Now()
 	notes := []Note{
