@@ -149,10 +149,12 @@ func (s Store) Sync() error {
 			cur := take(n)
 			old, known := st.Notes[n.ID]
 			var types []string
-			if known && old.Rev == cur.Rev {
-				cur.Expired = old.Expired
-			} else {
+			if !known || old.Rev != cur.Rev {
 				types = changes(old, cur, known)
+			}
+			// The same claim stays logged as run out, whatever else is written to the note since.
+			if known && cur.Task == "claimed" && cur.Until.Equal(old.Until) {
+				cur.Expired = old.Expired
 			}
 			// A claim that runs out changes no file, so only the clock tells, once.
 			if cur.Task == "claimed" && !cur.Until.IsZero() && time.Now().After(cur.Until) && !cur.Expired {
