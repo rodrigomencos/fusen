@@ -241,7 +241,7 @@ func (s Store) lower(notes []Note) error {
 
 // asking is the report for a task that waits on the person.
 func (s Store) asking(n Note) report {
-	r := report{id: s.reportID(n.ID), state: "blocked", kind: "question", title: cmp.Or(n.Title, n.ID), msg: question(n)}
+	r := report{id: s.reportID(n.ID), state: "blocked", kind: "question", title: cmp.Or(n.Title, n.ID), msg: question(n, os.Getenv("USER"))}
 	if n.Blocked == confirmDone || n.Blocked == "awaiting_approval" {
 		r.kind = "permission"
 	}

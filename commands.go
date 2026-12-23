@@ -40,16 +40,6 @@ func duration(a args, flag string, fallback time.Duration) (time.Duration, error
 	return d, nil
 }
 
-// answer adds a reply. A reply to a blocked task from anyone but its holder
-// is the answer it was waiting for, so it also puts the task back in play.
-func answer(n *Note, who, text string) {
-	blockedOn := n.Task == "blocked" && !strings.EqualFold(n.Holder, who)
-	addReply(n, who, text)
-	if blockedOn {
-		unblock(n)
-	}
-}
-
 func cmdTasks(a args) error {
 	if err := a.allow("all", "done", "state", "for", "label", "folder", "json"); err != nil {
 		return err
@@ -154,7 +144,11 @@ func stateText(n Note) string {
 		if n.confirming() {
 			return "asks if it is completed"
 		}
-		return "blocked: " + cmp.Or(n.Blocked, "needs_input")
+		text := "blocked: " + cmp.Or(n.Blocked, "needs_input")
+		if len(n.Asks) > 0 {
+			text += ", asks " + strings.Join(n.Asks, ", ")
+		}
+		return text
 	case "waiting":
 		return "waiting on " + strings.Join(n.Needs, ", ")
 	case "done", "failed", "canceled":
@@ -212,8 +206,7 @@ func cmdClaim(a args) error {
 		return json.NewEncoder(os.Stdout).Encode(n)
 	}
 	fmt.Printf("claimed %s until %s (fusen renew %s to keep it)\n\n", n.ID, n.Until.Local().Format("15:04"), n.ID)
-	_, err = os.Stdout.Write(n.encode())
-	return err
+	return s.show(n, author(a.get("as")), readReplies)
 }
 
 // claimOne claims the named task, or the oldest ready one, trying until the deadline for one to turn up.
@@ -245,8 +238,15 @@ func claimOne(s Store, a args, lease time.Duration, deadline time.Time) (Note, e
 
 // cmdTask runs the commands that change one task or add to one note.
 func cmdTask(verb string, a args) error {
-	if err := a.allow("as", "lease", "kind", "ask", "confirm"); err != nil {
+	if err := a.allow("as", "lease", "kind", "ask", "confirm", "to"); err != nil {
 		return err
+	}
+	to := 0
+	if a.has("to") {
+		var err error
+		if to, err = strconv.Atoi(strings.TrimPrefix(a.get("to"), "#")); err != nil || to < 1 || verb != "reply" {
+			return errors.New("--to goes with fusen reply, and wants the number of the reply you answer, such as 3")
+		}
 	}
 	if a.has("confirm") && verb != "done" {
 		return errors.New("--confirm goes with fusen done")
@@ -274,13 +274,16 @@ func cmdTask(verb string, a args) error {
 		}
 	}
 	who := author(a.get("as"))
+	var fresh []Reply
 	n, err := s.change(a.pos[0], func(n *Note, notes []Note) error {
 		if n.isFolder() && verb != "reply" {
 			return fmt.Errorf("is_folder: %s is a folder, not a task", n.ID)
 		}
 		switch verb {
 		case "reply":
-			answer(n, who, text)
+			if err := answer(n, who, text, to); err != nil {
+				return err
+			}
 			keep(n, who)
 			return nil
 		case "reopen":
@@ -290,7 +293,7 @@ func cmdTask(verb string, a args) error {
 			if err := cancel(n, who); err != nil {
 				return err
 			}
-			addReply(n, who, text)
+			n.Result = addReply(n, who, text)
 			return nil
 		case "renew":
 			return renew(n, who, lease)
@@ -308,24 +311,42 @@ func cmdTask(verb string, a args) error {
 		case "release":
 			settle(n, who, "ready")
 		case "done", "fail":
+			// What someone said about the work may change whether it is finished, so it is read first.
+			if fresh = s.unread(who, *n); len(fresh) > 0 {
+				return errUnread
+			}
+			said := 0
 			if text != "" {
-				addReply(n, who, text)
+				said = addReply(n, who, text)
 			}
 			if a.has("confirm") {
-				block(n, who, confirmDone)
+				block(n, who, confirmDone, os.Getenv("USER"))
 				return nil
 			}
 			settle(n, who, map[string]string{"done": "done", "fail": "failed"}[verb])
+			n.Result = cmp.Or(said, n.Result)
 		case "block":
-			// A question nobody is told about is not asked: mention the person unless the text already names someone.
-			if ask := cmp.Or(a.get("ask"), os.Getenv("USER")); len(mentions(text)) == 0 && !strings.EqualFold(ask, who) {
-				text = "@" + ask + " " + text
+			asks := whoToAsk(text, a.flags["ask"], who)
+			// A question nobody is told about is not asked, so it mentions everyone it is for.
+			for _, name := range slices.Backward(asks) {
+				if !has(mentions(text), name) {
+					text = "@" + name + " " + text
+				}
 			}
 			addReply(n, who, text)
-			block(n, who, cmp.Or(a.get("kind"), "needs_input"))
+			block(n, who, cmp.Or(a.get("kind"), "needs_input"), asks...)
 		}
 		return nil
 	})
+	if errors.Is(err, errUnread) {
+		id := a.pos[0]
+		// Only these are read: another may have come in since.
+		if err := s.setBookmark(readMark(who, id), fresh[len(fresh)-1].N); err != nil {
+			return err
+		}
+		return fmt.Errorf("%w: %s is not settled yet, because it has %s you have not read. If it still holds after these, run the same command again:\n%s",
+			errUnread, id, plural(len(fresh), "reply", "replies"), strings.TrimSuffix(unreadText(id, fresh), "\n"))
+	}
 	if err != nil {
 		return err
 	}
@@ -341,6 +362,8 @@ func cmdTask(verb string, a args) error {
 			where = "on the board and in a pane beside you"
 		}
 		fmt.Printf("%s: asked the person %s if it is completed. fusen wait %s returns when they answer\n", n.ID, where, n.ID)
+	case verb == "reply" && n.Task == "blocked" && len(n.Asks) > 0 && !strings.EqualFold(n.Holder, who):
+		fmt.Printf("replied on %s. Its question still waits on %s\n", n.ID, strings.Join(n.Asks, ", "))
 	case verb == "reply":
 		fmt.Println("replied on", n.ID)
 	case n.Task == "claimed":
@@ -365,8 +388,11 @@ func cmdTask(verb string, a args) error {
 			fmt.Printf("%s waits on it: cancel that too, or drop the need with fusen edit %s%s\n", d.ID, d.ID, drop)
 		}
 	}
-	return nil
+	return s.showUnread(os.Stdout, who, n)
 }
+
+// errUnread keeps a task from being settled over replies its holder has not seen.
+var errUnread = errors.New("new_replies")
 
 // cmdRun lets a command be the work: it claims a task, keeps the claim alive
 // while the command runs, and settles the task by how the command ends.
@@ -401,6 +427,10 @@ func cmdRun(a args) error {
 		tell(map[string]string{"done": "done", "failed": "error", "ready": "clear"}[state], text)
 		_, err := s.change(n.ID, func(n *Note, notes []Note) error {
 			if err := held(n, notes, who); err != nil {
+				return err
+			}
+			// The command has ended either way, so these are shown and hold nothing up.
+			if err := s.showUnread(os.Stderr, who, *n); err != nil {
 				return err
 			}
 			if text != "" {
@@ -473,7 +503,7 @@ func cmdInbox(a args) error {
 		fmt.Println("nothing is waiting on", who)
 	}
 	for _, n := range notes {
-		text, more := cut(question(n), 160)
+		text, more := cut(question(n, who), 160)
 		if more != "" {
 			text += "…"
 		}
@@ -638,6 +668,14 @@ func follow(a args, once bool) error {
 				fmt.Println(e)
 			}
 			if once {
+				// A reply shown whole is read, and does not come up again when the task is finished.
+				if _, more := cut(strings.Join(strings.Fields(e.Text), " "), replyCut); e.Reply > 0 && (more == "" || a.has("json")) {
+					if n, err := s.Get(e.ID); err == nil {
+						if err := s.markReply(who, n, e.Reply); err != nil {
+							return err
+						}
+					}
+				}
 				if len(a.pos) == 0 {
 					return s.setBookmark(who, e.N)
 				}

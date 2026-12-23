@@ -88,12 +88,15 @@ func brief(w io.Writer, s Store, who string) error {
 	if len(asked) > 0 {
 		fmt.Fprintln(w, "\nWaiting on you:")
 		briefList(w, asked, "fusen inbox", func(n Note) string {
-			return briefCut(question(n), 120)
+			return briefCut(question(n, who), 120)
 		})
 	}
 	if len(mine) > 0 {
 		fmt.Fprintln(w, "\nYours:")
 		briefList(w, mine, "fusen tasks", func(n Note) string {
+			if fresh := s.unread(who, n); len(fresh) > 0 && n.State != "ready" && n.State != "waiting" {
+				return stateText(n) + ", " + plural(len(fresh), "reply", "replies") + " you have not read: fusen read " + n.ID
+			}
 			switch {
 			case n.State == "ready" && n.Task == "claimed":
 				return "your claim ran out, claim it again to go on"

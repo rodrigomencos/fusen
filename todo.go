@@ -28,6 +28,9 @@ func checklist(body string) []Item {
 	var items []Item
 	fenced := false
 	for _, l := range strings.Split(body, "\n") {
+		if reReply.MatchString(l) {
+			fenced = false
+		}
 		if reFence.MatchString(l) {
 			fenced = !fenced
 			continue

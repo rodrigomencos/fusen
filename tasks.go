@@ -205,10 +205,17 @@ func calledOff(n Note) error {
 
 // settle moves a task to a state nobody holds: ready, done, failed or canceled.
 func settle(n *Note, who, state string) {
-	n.Task, n.Holder, n.Until, n.Blocked, n.By = state, "", time.Time{}, "", who
-	n.Finished = time.Time{}
+	result := 0
+	if _, replies := splitReplies(n.Body); n.confirming() && n.Question > 0 {
+		result = n.Question // what was done, whatever was said about it since
+	} else if len(replies) > 0 {
+		result = replies[len(replies)-1].N
+	}
+	n.Task, n.Holder, n.Until, n.By = state, "", time.Time{}, who
+	n.Blocked, n.Asks, n.Question = "", nil, 0
+	n.Finished, n.Result = time.Time{}, 0
 	if n.finished() {
-		n.Finished = time.Now()
+		n.Finished, n.Result = time.Now(), result
 	}
 }
 
@@ -248,15 +255,77 @@ func (n Note) finishedAt() time.Time {
 	return n.Finished
 }
 
-// block parks a task on a question. The holder keeps it, with no deadline,
-// until someone answers.
-func block(n *Note, who, kind string) {
+// block parks a task on what who last said: a question for the ones it asks.
+// The holder keeps it, with no deadline, until one of them answers.
+func block(n *Note, who, kind string, asks ...string) {
 	n.Task, n.Holder, n.Until, n.Blocked, n.By = "blocked", who, time.Time{}, kind, who
+	n.Asks, n.Question = asks, 0
+	_, replies := splitReplies(n.Body)
+	for _, r := range replies {
+		if strings.EqualFold(r.By, who) {
+			n.Question = r.N
+		}
+	}
+}
+
+// whoToAsk is who a question is for, and so who can answer it: the ones --ask
+// names, else the person at this machine if the text mentions them or nobody,
+// else whoever it mentions.
+func whoToAsk(text string, ask []string, who string) []string {
+	person, named := os.Getenv("USER"), mentions(text)
+	switch {
+	case len(ask) > 0:
+	case len(named) == 0 || slices.Contains(named, strings.ToLower(person)):
+		ask = []string{person}
+	default:
+		ask = named
+	}
+	var out []string
+	for _, a := range ask {
+		if a = strings.TrimPrefix(a, "@"); a != "" && !strings.EqualFold(a, who) && !has(out, a) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// has reports whether names holds name, in any case.
+func has(names []string, name string) bool {
+	return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, name) })
+}
+
+// answers reports whether a reply by who, to reply number to, answers what a
+// task is blocked on. Anyone may comment on a question, but only the ones it
+// asks can answer it, and not by talking to someone other than who asked.
+func answers(n Note, who string, to int) bool {
+	if n.Task != "blocked" || strings.EqualFold(n.Holder, who) {
+		return false
+	}
+	// A question that does not say whom it asks takes an answer from anyone.
+	if len(n.Asks) > 0 && !has(n.Asks, who) {
+		return false
+	}
+	_, replies := splitReplies(n.Body)
+	r, ok := findReply(replies, to)
+	return !ok || strings.EqualFold(r.By, n.Holder)
+}
+
+// answer adds a reply. One that answers the question a task is blocked on also
+// puts the task back in play.
+func answer(n *Note, who, text string, to int) error {
+	settles := answers(*n, who, to)
+	if _, err := replyTo(n, who, text, to); err != nil {
+		return err
+	}
+	if settles {
+		unblock(n)
+	}
+	return nil
 }
 
 // unblock hands a blocked task back to whoever was holding it, with a fresh lease.
 func unblock(n *Note) {
-	n.Blocked = ""
+	n.Blocked, n.Asks, n.Question = "", nil, 0
 	if n.Holder == "" {
 		n.Task = "ready"
 		return
@@ -264,39 +333,7 @@ func unblock(n *Note) {
 	n.Task, n.Until = "claimed", time.Now().Add(defaultLease)
 }
 
-// ---------- Replies and mentions ----------
-
-// A reply is a paragraph at the end of a note that opens with a line naming who wrote it and when.
-var reReply = regexp.MustCompile(`(?m)^\*\*([^*\n]+)\*\* · \d{4}-\d{2}-\d{2} \d{2}:\d{2}$`)
-
-func addReply(n *Note, who, text string) {
-	n.Body = trimBody(n.Body) + "\n\n**" + who + "** · " + time.Now().Format("2006-01-02 15:04") + "\n" + strings.TrimSpace(text)
-	n.By = who
-}
-
-// lastReply is the text of a note's newest reply.
-func lastReply(body string) string {
-	all := reReply.FindAllStringIndex(body, -1)
-	if len(all) == 0 {
-		return ""
-	}
-	return strings.TrimSpace(body[all[len(all)-1][1]:])
-}
-
-// newestReplies shortens a note's text to what comes before its replies and
-// the newest k of them. It also says how many replies it left out.
-func newestReplies(body string, k int) (string, int) {
-	all := reReply.FindAllStringIndex(body, -1)
-	out := len(all) - max(k, 0)
-	if out <= 0 {
-		return body, 0
-	}
-	short := trimBody(body[:all[0][0]])
-	if out < len(all) {
-		short += "\n\n" + body[all[out][0]:]
-	}
-	return short, out
-}
+// ---------- Mentions and questions ----------
 
 var (
 	reMention    = regexp.MustCompile(`(?:^|[^\w@./-])@([A-Za-z0-9][\w.-]*)`)
@@ -308,6 +345,9 @@ func mentions(text string) []string {
 	var prose strings.Builder
 	fenced := false
 	for _, l := range strings.Split(text, "\n") {
+		if reReply.MatchString(l) {
+			fenced = false
+		}
 		if reFence.MatchString(l) {
 			fenced = !fenced
 		} else if !fenced {
@@ -321,15 +361,40 @@ func mentions(text string) []string {
 	return names
 }
 
-// waitsOn reports whether a note is waiting on who: it mentions them and they
-// have not replied, or it asks the person at this machine if it is completed.
+// waitsOn reports whether a note is waiting on who: its question is for them,
+// or it mentions them and they have not replied since.
 func waitsOn(n Note, who string) bool {
-	return needsReply(n, who) || (n.confirming() && strings.EqualFold(who, os.Getenv("USER")))
+	if n.Task == "blocked" && has(n.Asks, who) {
+		return true
+	}
+	return needsReply(n, who) || (n.confirming() && len(n.Asks) == 0 && strings.EqualFold(who, os.Getenv("USER")))
 }
 
-// question is what a note that waits on someone asks them, on one line.
-func question(n Note) string {
-	text := strings.Join(strings.Fields(cmp.Or(lastReply(n.Body), n.Body)), " ")
+// asking is the number of the reply that waits on who: the question a task is
+// blocked on, or the newest reply that mentions them. It is 0 when that is the
+// note's own text, or nothing.
+func asking(n Note, who string) int {
+	if n.Task == "blocked" && (len(n.Asks) == 0 || has(n.Asks, who)) && n.Question > 0 {
+		return n.Question
+	}
+	_, replies := splitReplies(n.Body)
+	for _, r := range slices.Backward(replies) {
+		if slices.Contains(mentions(r.Text), strings.ToLower(who)) {
+			return r.N
+		}
+	}
+	return 0
+}
+
+// question is what a note that waits on who asks them, on one line.
+func question(n Note, who string) string {
+	text, replies := splitReplies(n.Body)
+	if r, ok := findReply(replies, asking(n, who)); ok {
+		text = r.Text
+	} else if len(replies) > 0 && !slices.Contains(mentions(text), strings.ToLower(who)) {
+		text = replies[len(replies)-1].Text
+	}
+	text = strings.Join(strings.Fields(text), " ")
 	if n.confirming() {
 		return strings.TrimSpace("Is it completed? " + text)
 	}
@@ -340,9 +405,10 @@ func question(n Note) string {
 // somewhere after the last reply they wrote.
 func needsReply(n Note, who string) bool {
 	from := 0
-	for _, m := range reReply.FindAllStringSubmatchIndex(n.Body, -1) {
-		if strings.EqualFold(n.Body[m[2]:m[3]], who) {
-			from = m[1]
+	_, replies := splitReplies(n.Body)
+	for _, r := range replies {
+		if strings.EqualFold(r.By, who) {
+			from = r.start + len(r.head)
 		}
 	}
 	return slices.Contains(mentions(n.Body[from:]), strings.ToLower(who))

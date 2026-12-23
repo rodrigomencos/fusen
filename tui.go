@@ -465,8 +465,7 @@ func (m *tui) key(msg tea.KeyMsg) tea.Cmd {
 		case k == "enter":
 			if m.mode == modeReply && strings.TrimSpace(m.typed) != "" {
 				_, err := m.store.change(m.sel, func(n *Note, _ []Note) error {
-					answer(n, author(""), m.typed)
-					return nil
+					return answer(n, author(""), m.typed, 0)
 				})
 				m.report(err)
 				m.report(m.reload(false))
