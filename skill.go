@@ -134,6 +134,8 @@ A note with a task state is work someone can take.
     fusen claim <id>                  take one; or fusen claim with no id for the oldest ready one
     fusen renew <id>                  keep it: a claim lasts 15 minutes
     fusen done <id> "what you did"
+    fusen done <id> "what you did" --confirm
+                                      ask the person if it is completed first
     fusen fail <id> "why"
     fusen release <id>                give it back untouched
     fusen cancel <id> "why"           call it off: nobody should do it any more
@@ -143,6 +145,12 @@ A note with a task state is work someone can take.
   gives it another 15 minutes, so reporting progress as you go keeps it; fusen
   renew does the same with nothing to say. If your claim runs out the task is
   free for others.
+- When the person asked you for the work, or only they can tell whether it is
+  right, finish with --confirm. They are asked if it is completed, and you
+  keep the task until they answer. Then fusen wait <id>: done means they said
+  yes, and a reply says what is still missing, with the task back in your
+  hands. If they tell you yes in your own conversation, run fusen done <id>.
+  Leave --confirm out for steps that only other agents wait on.
 - To follow a task someone else holds, fusen wait <id>. It returns when they
   settle it, ask something, or their claim runs out (task.expired).
 - An error starting with claim_lost means someone else holds the task now.
@@ -178,6 +186,8 @@ block parks the task and mentions the person. wait returns when someone else
 writes to that note, and shows what they wrote. Their answer puts the task
 back in your hands. Use --kind awaiting_approval when you are asking for a
 go-ahead and not for information.
+
+In Rex, a question and --confirm also mark your tab until they are answered.
 
 A timeout is not an answer. Wait again, or move to other work and check
 fusen inbox later. Give the command a tool timeout longer than its --timeout.

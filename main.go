@@ -80,7 +80,10 @@ Tasks (a note with a task state is work someone can claim):
                              take a task, or the oldest ready one
   fusen renew <id>           keep a claim past its lease; a reply or an edit
                              by whoever holds the task renews it too
-  fusen done <id> [result]   finish it
+  fusen done <id> [result] [--confirm]
+                             finish it; --confirm asks the person first, and
+                             it is done once they say it is completed
+  fusen confirm <id>         answer that in the terminal: completed or not yet
   fusen fail <id> <reason>
   fusen cancel <id> <reason> call it off: nobody should do it any more
   fusen release <id>         give it back untouched
@@ -199,6 +202,8 @@ func dispatch(cmd string, a args) error {
 		return cmdPlan(a)
 	case "renew", "release", "done", "fail", "cancel", "block", "unblock", "reopen", "reply":
 		return cmdTask(cmd, a)
+	case "confirm":
+		return cmdConfirm(a)
 	case "run":
 		return cmdRun(a)
 	case "brief":
@@ -223,7 +228,7 @@ type args struct {
 	rest  []string // everything after a bare --, for commands that run another command
 }
 
-var boolFlags = []string{"json", "append", "no-open", "help", "task", "all", "done", "new", "mentions"}
+var boolFlags = []string{"json", "append", "no-open", "help", "task", "all", "done", "new", "mentions", "confirm"}
 
 // parseArgs accepts flags anywhere among the positional arguments.
 func parseArgs(in []string) (args, error) {

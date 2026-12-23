@@ -497,6 +497,9 @@ function ago(iso) {
 // The tasks a waiting task needs, marking those that were called off and so will never be done.
 const waitingOn = n => 'waiting on ' + (n.needs || []).map(id => notes.get(id)?.state === 'canceled' ? id + ' (canceled)' : id).join(', ');
 
+// An agent finished this and asks the person if it is completed.
+const confirming = n => n.state === 'blocked' && n.blocked === 'confirm_done';
+
 // What a task is doing right now, and whether the note is waiting on the person looking.
 function taskRow(n) {
   const chips = [];
@@ -504,7 +507,7 @@ function taskRow(n) {
   const until = n.until ? new Date(n.until).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : '';
   const text = {
     claimed: `claimed · ${n.holder} · until ${until}`,
-    blocked: `blocked · ${(n.blocked || 'needs input').replace(/_/g, ' ')}${n.holder ? ' · ' + n.holder : ''}`,
+    blocked: (confirming(n) ? 'asks if it is completed' : `blocked · ${(n.blocked || 'needs input').replace(/_/g, ' ')}`) + (n.holder ? ' · ' + n.holder : ''),
     waiting: waitingOn(n),
   }[n.state] || n.state;
   if (text) chips.push(`<span class="chip ${esc(n.state)}" title="${esc(text)}">${esc(text)}</span>`);
@@ -524,7 +527,7 @@ function paint(el, n) {
     <header class="head"><h2>${esc(n.title || n.id)}</h2><button class="edit">Edit</button>${folder ? '<button class="open" title="Open the folder (or double-click it)">Open</button>' : ''}</header>
     ${folder ? holdsRow(n) : taskRow(n)}
     <div class="body md">${md(n.body) + wedoList(n) || `<p class="none">${folder ? 'Edit it to say what this folder is for' : 'Empty note'}</p>`}</div>
-    ${asks ? `<form class="reply"><input aria-label="Reply" placeholder="${n.state === 'blocked' ? 'Answer to unblock' : 'Reply'}"><button>Send</button></form>` : ''}
+    ${asks ? `<form class="reply"><input aria-label="Reply" placeholder="${confirming(n) ? 'Not yet? Say what is missing' : n.state === 'blocked' ? 'Answer to unblock' : 'Reply'}"><button>Send</button>${confirming(n) ? '<button type="button" class="primary completed" title="Mark the task as completed">Completed</button>' : ''}</form>` : ''}
     <footer class="foot">
       <span class="meta">${n.by ? esc(n.by) + ' · ' : ''}<time datetime="${esc(n.updated)}">${ago(n.updated)}</time></span>
       <span class="chips">${n.labels.map(l => `<span class="chip">${esc(l)}</span>`).join('')}</span>
@@ -537,6 +540,13 @@ function paint(el, n) {
     if (typing) input.focus();
   }
   if (asks) el.querySelector('.body').scrollTop = 1e6;
+}
+
+async function complete(id) {
+  try {
+    await api('PUT', notePath(id), {task: 'done'});
+    await load();
+  } catch (err) { report(err); }
 }
 
 async function sendReply(form) {
@@ -954,6 +964,7 @@ world.addEventListener('click', e => {
   if (!el) return;
   if (e.target.closest('.edit')) return openEditor(el.dataset.id);
   if (e.target.closest('.open')) return go(el.dataset.id);
+  if (e.target.closest('.completed')) return complete(el.dataset.id);
   if (!editor || editor.el !== el) return;
   const sw = e.target.closest('.sw');
   if (sw) {

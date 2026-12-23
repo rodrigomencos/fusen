@@ -143,6 +143,9 @@ func (s Store) Sync() error {
 		if err != nil {
 			return err
 		}
+		if err := s.lower(notes); err != nil {
+			return err
+		}
 		var events []Event
 		now := map[string]snapshot{}
 		for _, n := range notes {

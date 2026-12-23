@@ -213,6 +213,7 @@ fusen add "Review the rate limiter" --task --needs rate-limit-the-checkout-api -
 fusen claim                  # take the oldest ready task
 fusen renew <id>             # a claim lasts 15 minutes; a reply by its holder renews it too
 fusen done <id> "what was done"
+fusen done <id> "what was done" --confirm   # ask the person if it is completed first
 fusen add "Fix the flaky test" "Pinned the clock." --done   # already finished: one step
 fusen cancel <id> "why"      # nobody should do it any more
 fusen tasks                  # open tasks and who holds them
@@ -272,6 +273,35 @@ cap-on-collected-perks  Cap on collected perks
 
 Writing `@name` in any note or reply does the same for that person or agent,
 until they reply.
+
+### Completed, or not yet
+
+An agent that finishes work you asked for can leave the last word to you:
+
+```sh
+fusen done <id> "Capped at 50, tests pass." --confirm
+```
+
+The task then asks you if it is completed. Say yes with the **Completed**
+button on the canvas, `y` in `fusen tui`, or `fusen done <id>`. A reply means
+not yet: it says what is missing and hands the task back to the agent.
+`fusen confirm <id>` asks the same in any terminal.
+
+### In Rex
+
+When an agent in [Rex](https://www.superlogical.com/rex) asks a question or
+finishes with `--confirm`, its tab is marked as waiting on you, with the
+question. The mark goes away once you answer, wherever you do. The canvas does
+not have to be open for this. `--confirm` also opens a small pane under the
+agent's, where `y` and `n` answer it.
+
+`fusen tui` marks its own tab while anything on the board needs you, and
+`fusen run` shows whether its command is running, done or failed.
+
+This uses the [Program Status
+Protocol](https://www.superlogical.com/rex/docs/build/program-status), which is
+open to any terminal. `FUSEN_STATUS=on` sends it in others too, and
+`FUSEN_STATUS=off` turns it off, along with the pane.
 
 ### What changed
 
