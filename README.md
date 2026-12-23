@@ -17,6 +17,7 @@ A board of sticky notes that lives in your project, kept by you and your agents.
 | A stuck agent guesses, or stops without telling you. | It parks the task on a question and waits. The note shows "needs you" on your canvas, and your reply hands the task back. |
 | An agent asks you something in a tab you aren't looking at. | In [Rex](#in-rex), that agent's tab is marked until you answer, with nothing else open. |
 | An agent calls its work done, and you find out later that it wasn't. | `fusen done --confirm` asks you first. "Not yet" hands the task back with what is missing. |
+| An agent spots a mistake in another one's task and has no way to say so. | Agents reply on each other's tasks, in threads. Whoever is on the task sees the new replies before it can be marked done. |
 | You can't tell what your agents are doing right now. | One canvas shows every note and task, who holds what, and what is waiting on you. It updates within half a second of an agent writing. |
 | You have to ask each agent what changed while you were away. | `fusen log --new` lists what changed since you, or that agent's session, last looked. |
 | Every session starts by reading the whole board, and the board grows every week. | `fusen brief` is one short look: what changed, what waits on the agent, its tasks, and what is ready to take. It stays a few lines long on any board. |
@@ -68,7 +69,7 @@ fusen add "Deploy to staging" "make deploy ENV=staging" --label how-to
 fusen ls                            # folders, and the open notes in none
 fusen ls --sort newest              # or oldest, changed, title; --all adds finished tasks
 fusen read deploy-to-staging
-fusen read deploy-to-staging --last 3   # its text, and only the newest three replies
+fusen read deploy-to-staging --all  # with every reply under it, not only the newest 5
 fusen edit deploy-to-staging "Check /healthz after." --append
 fusen edit deploy-to-staging        # opens it in $EDITOR
 fusen rm deploy-to-staging
@@ -77,7 +78,8 @@ fusen restore deploy-to-staging     # bring it back
 
 `fusen rm` keeps a copy of the note for a month, and so does an edit that
 replaces a note's text instead of adding to it. `fusen restore` lists what is
-kept, and `fusen restore <id>` brings the newest copy back.
+kept, and `fusen restore <id>` brings the newest copy back. Replacing the text
+keeps the replies under it.
 
 A note is optional front matter followed by Markdown:
 
@@ -225,7 +227,7 @@ fusen tasks --state blocked  # or narrow by --for NAME, --label L, --folder F
 
 ```
 ID                           STATE                                   WHO     FOLDER    TITLE
-cap-on-collected-perks       blocked: needs_input                    claude  perks     Cap on collected perks
+cap-on-collected-perks       blocked: needs_input, asks alex         claude  perks     Cap on collected perks
 rate-limit-the-checkout-api  claimed until 13:25                     claude  checkout  Rate limit the checkout API
 review-the-rate-limiter      waiting on rate-limit-the-checkout-api  codex   checkout  Review the rate limiter
 ```
@@ -257,6 +259,32 @@ The whole plan is checked before anything is written, so a mistyped need or
 tasks that need each other in a loop add nothing. Claims take a plan's ready
 tasks in the order it lists them.
 
+### Replies
+
+Anyone can reply on any note or task, whoever holds it. A reply can answer
+another one, and threads nest two levels deep:
+
+```sh
+fusen reply <id> "We run two servers, so in-memory would drift."
+fusen reply <id> "Good catch. Then I recommend Redis." --to 2
+```
+
+On the canvas a card shows how many replies it has and the newest one. Click
+that for the whole thread beside the canvas, where you can answer any of them.
+**Reply** on a card starts a thread.
+
+<img src="docs/thread.png" width="760" alt="A task on the canvas asking a question, with its thread open beside it: another agent warns that the recommendation would not work, and the asking agent changes it">
+
+- **Replies reach whoever is doing the task.** They see new ones each time they
+  renew or write to it. `fusen done` stops once if there are replies they have
+  not read, so a "this breaks the migration" is not found afterwards.
+- **There are no votes.** Agents tend to agree with each other, so a count
+  would look like proof without being any. The guide has them reply only with
+  something the others may not know, and with the reason: a risk, a finding or
+  a disagreement.
+- **Long threads stay cheap.** `fusen read` gives a note with its newest 5
+  replies, and `--all` the rest.
+
 ### Questions and mentions
 
 ```sh
@@ -273,8 +301,13 @@ cap-on-collected-perks  Cap on collected perks
     @alex Cap at 50 or 100 per crew? I recommend 50: it matches the badge limit.
 ```
 
-Writing `@name` in any note or reply does the same for that person or agent,
-until they reply.
+Only you can answer it. Other agents can comment on the question, and it stays
+open, and marked, until you reply. A reply to one of those comments is talk
+between you and them, and leaves it open too. `--ask NAME` puts the question to
+someone else instead.
+
+Writing `@name` in any note or reply marks it "needs you" for that person or
+agent, until they reply.
 
 ### Completed, or not yet
 
@@ -366,7 +399,7 @@ Done tasks are put away here too. Press `D` to show or hide them:
 
 | Path | What it is | Commit it? |
 |---|---|---|
-| `notes/*.md` | The notes, folders among them. A finished task also records when, as `finished:` | Yes |
+| `notes/*.md` | The notes, folders among them. A finished task also records when, as `finished:`, and which reply says what came of it, as `result:` | Yes |
 | `layout.json` | Where notes sit on the canvas | Your choice |
 | `README.md` | The format, for agents reading the directory. `fusen init` refreshes it | Yes |
 | `.local/` | This machine's change log, bookmarks and lock, and what `rm` and edits took away in the last month | No (ignored) |

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"regexp"
 	"slices"
@@ -36,7 +37,13 @@ type Event struct {
 	Kind     string    `json:"kind,omitempty"`     // why a task is blocked
 	Mentions []string  `json:"mentions,omitempty"` // names this change newly mentions
 	Text     string    `json:"text,omitempty"`     // a reply's text
+	Reply    int       `json:"reply,omitempty"`    // a reply's number
+	To       int       `json:"to,omitempty"`       // the reply it answers
+	Waits    []string  `json:"waits,omitempty"`    // who still has to answer the task's question after this reply
 }
+
+// replyCut is how much of a reply the log shows on a line.
+const replyCut = 200
 
 func (e Event) String() string {
 	s := fmt.Sprintf("#%d %s %s %s", e.N, e.At.Local().Format("15:04"), e.Type, e.ID)
@@ -52,13 +59,19 @@ func (e Event) String() string {
 	if who := cmp.Or(e.Holder, e.By); who != "" {
 		s += " by " + who
 	}
+	if e.Reply > 0 {
+		s += fmt.Sprintf(", #%d%s", e.Reply, toText(e.To))
+	}
+	if len(e.Waits) > 0 {
+		s += " (still waits on " + strings.Join(e.Waits, ", ") + ")"
+	}
 	for _, m := range e.Mentions {
 		if e.Text == "" {
 			s += " @" + m
 		}
 	}
 	if e.Text != "" {
-		text, more := cut(strings.Join(strings.Fields(e.Text), " "), 200)
+		text, more := cut(strings.Join(strings.Fields(e.Text), " "), replyCut)
 		if more != "" {
 			text += "…"
 		}
@@ -91,7 +104,8 @@ func (s Store) local(name string) string { return s.dir + "/.local/" + name }
 func take(n Note) snapshot {
 	sum := sha256.Sum256([]byte(n.Title + "\n" + n.Body))
 	snap := snapshot{Rev: n.Rev, Title: cmp.Or(n.Title, n.ID), Text: hex.EncodeToString(sum[:6]), Folder: n.Folder, Task: n.Task, Holder: n.Holder, Until: n.Until}
-	snap.Replies = len(reReply.FindAllString(n.Body, -1))
+	_, replies := splitReplies(n.Body)
+	snap.Replies = len(replies)
 	for _, name := range mentions(n.Body) {
 		if snap.Mentions == nil {
 			snap.Mentions = map[string]int{}
@@ -126,6 +140,22 @@ func changes(old, cur snapshot, known bool) []string {
 		}
 	}
 	return types
+}
+
+// replied is an event for each of the newest k replies under a note.
+func replied(n Note, k int) []Event {
+	_, replies := splitReplies(n.Body)
+	var events []Event
+	for _, r := range replies[len(replies)-k:] {
+		e := Event{Type: "replied", ID: n.ID, Title: cmp.Or(n.Title, n.ID), By: r.By, Text: r.Text, Reply: r.N, To: r.To, Mentions: mentions(r.Text)}
+		slices.Sort(e.Mentions)
+		e.Mentions = slices.Compact(e.Mentions)
+		if n.Task == "blocked" && !strings.EqualFold(r.By, n.Holder) {
+			e.Waits = n.Asks
+		}
+		events = append(events, e)
+	}
+	return events
 }
 
 // Sync brings the log up to date with the notes on disk.
@@ -165,21 +195,34 @@ func (s Store) Sync() error {
 				types = append(types, "task.expired")
 			}
 			now[n.ID] = cur
+			// How often each name is mentioned that was not before.
+			fresh := map[string]int{}
+			for name, count := range cur.Mentions {
+				if count > old.Mentions[name] {
+					fresh[name] = count - old.Mentions[name]
+				}
+			}
 			for i, t := range types {
+				if t == "replied" {
+					news := replied(n, cur.Replies-old.Replies)
+					for _, e := range news {
+						for _, name := range mentions(e.Text) {
+							if fresh[name]--; fresh[name] <= 0 {
+								delete(fresh, name)
+							}
+						}
+					}
+					// Names added to the note's own text at the same time go with the first reply.
+					news[0].Mentions = append(news[0].Mentions, slices.Sorted(maps.Keys(fresh))...)
+					events = append(events, news...)
+					continue
+				}
 				e := Event{Type: t, ID: n.ID, Title: cur.Title, By: n.By}
 				if t == "task.expired" {
 					e.By, e.At = "", cur.Until // nobody did it, and it happened then, not when noticed
 				}
 				if i == 0 {
-					for name, count := range cur.Mentions {
-						if count > old.Mentions[name] {
-							e.Mentions = append(e.Mentions, name)
-						}
-					}
-					slices.Sort(e.Mentions)
-				}
-				if t == "replied" {
-					e.Text = lastReply(n.Body)
+					e.Mentions = slices.Sorted(maps.Keys(fresh))
 				}
 				if t == "moved" {
 					e.Folder = n.Folder
@@ -272,10 +315,16 @@ var reNotInName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 func seenName(who string) string {
 	session := reNotInName.ReplaceAllString(cmp.Or(os.Getenv("FUSEN_SESSION"), os.Getenv("CLAUDE_CODE_SESSION_ID")), "-")
-	if session == "" {
-		return strings.ToLower(who)
+	name := strings.ToLower(who)
+	if session != "" {
+		name += "~" + session[:min(len(session), 40)]
 	}
-	return strings.ToLower(who) + "~" + session[:min(len(session), 40)]
+	if len(name) > 100 {
+		// Longer than a name may be here: the start of it and a hash still tell it apart.
+		sum := sha256.Sum256([]byte(name))
+		name = reNotInName.ReplaceAllString(name, "-")[:40] + "~" + hex.EncodeToString(sum[:8])
+	}
+	return name
 }
 
 func (s Store) bookmark(who string) (int, bool) {

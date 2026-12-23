@@ -36,9 +36,9 @@ Usage:
                              the folders and the notes in none, or what one
                              folder holds; --label looks in every folder.
                              Finished tasks are left out unless --all
-  fusen read <id>... [--last N] [--json]
-                             --last N keeps a note's text and only the
-                             newest N replies under it
+  fusen read <id>... [--last N|--all] [--json]
+                             a note's text and the newest 5 replies under it;
+                             --last N keeps N of them, --all the whole thread
   fusen add <title> [body|-] [--as NAME] [--folder F] [--label L]... [--color C] [--wedo LIST]
   fusen edit <id>            open the note in $EDITOR
   fusen edit <id> [body|-] [--append] [--title T] [--as NAME] [--label L]... [--color C] [--wedo LIST]
@@ -46,7 +46,9 @@ Usage:
   fusen restore [<id>]       bring back a note that was removed, or the text
                              an edit replaced; with no id, list what is kept
                              (for a month)
-  fusen reply <id> <text|->  add a signed reply under a note
+  fusen reply <id> <text|-> [--to N]
+                             add a signed reply under a note, or under reply
+                             number N
   fusen todo [<id|folder>] [--label L] [--all] [--json]
                              the unticked "- [ ] item" lines of every note,
                              finished tasks included, each with its number;
@@ -88,8 +90,9 @@ Tasks (a note with a task state is work someone can claim):
   fusen cancel <id> <reason> call it off: nobody should do it any more
   fusen release <id>         give it back untouched
   fusen block <id> <question> [--kind needs_input|awaiting_approval] [--ask NAME]
-                             park it on a question for a person
-  fusen unblock <id>         (a reply from someone else also unblocks)
+                             park it on a question. Whoever it asks answers
+                             it with a reply; others can only comment on it
+  fusen unblock <id>         back to work without that answer
   fusen reopen <id>          back in the queue; also makes a plain note a task
   fusen run [<id>] -- <command>...
                              claim, run the command, settle by its exit code
@@ -516,10 +519,15 @@ func boolInt(b bool) int {
 }
 
 func cmdRead(a args) error {
-	if err := a.allow("json", "last"); err != nil {
+	if err := a.allow("json", "last", "all"); err != nil {
 		return err
 	}
-	last := -1
+	// The newest replies are enough to join in, and a long thread costs every
+	// agent that reads it. What a program reads is whole unless it says otherwise.
+	last := readReplies
+	if a.has("all") || a.has("json") {
+		last = -1
+	}
 	if a.has("last") {
 		var err error
 		if last, err = strconv.Atoi(a.get("last")); err != nil || last < 0 {
@@ -533,22 +541,22 @@ func cmdRead(a args) error {
 	if err != nil {
 		return err
 	}
-	notes := []Note{}
+	notes, who := []Note{}, author(a.get("as"))
 	for _, id := range a.pos {
 		n, err := s.Get(id)
 		if err != nil {
 			return err
 		}
-		if last >= 0 {
-			if body, out := newestReplies(n.Body, last); out > 0 {
-				// Said on stderr so the note on stdout stays the note, and --json stays JSON.
-				n.Body = body
-				fmt.Fprintf(os.Stderr, "%s: %s left out (fusen read %s shows the whole thread)\n", id, replies(out), id)
-			}
-		}
 		notes = append(notes, n)
 	}
 	if a.has("json") {
+		for i, n := range notes {
+			if last >= 0 {
+				notes[i].Body, _ = newestReplies(n.Body, last)
+			} else if err := s.markRead(who, n, 0); err != nil {
+				return err
+			}
+		}
 		return json.NewEncoder(os.Stdout).Encode(notes)
 	}
 	for i, n := range notes {
@@ -558,16 +566,11 @@ func cmdRead(a args) error {
 			}
 			fmt.Printf("== %s ==\n", n.ID)
 		}
-		os.Stdout.Write(n.encode())
+		if err := s.show(n, who, last); err != nil {
+			return err
+		}
 	}
 	return nil
-}
-
-func replies(k int) string {
-	if k == 1 {
-		return "1 earlier reply"
-	}
-	return fmt.Sprintf("%d earlier replies", k)
 }
 
 func cmdAdd(a args) error {
@@ -650,17 +653,24 @@ func cmdEdit(a args) error {
 			return err
 		}
 	}
-	_, err = s.change(a.pos[0], func(n *Note, _ []Note) error {
+	who, written := author(a.get("as")), body
+	n, err := s.change(a.pos[0], func(n *Note, _ []Note) error {
 		if len(a.pos) == 2 {
-			if a.has("append") && n.Body != "" {
-				body = n.Body + "\n" + body
-			} else if n.Body != "" && trimBody(body) != n.Body {
+			text, replies := splitReplies(n.Body)
+			if a.has("append") && text != "" {
+				// Onto the note's own text: after the replies it would read as part of the last one.
+				body = text + "\n" + body
+			}
+			body = trimBody(keepReplies(n.Body, body))
+			if !a.has("append") && n.Body != "" && body != n.Body {
 				// New text in place of the old: the old is kept, in case it was written
 				// from a read that someone else has added to since.
 				if err := s.trash(n.ID); err != nil {
 					return err
 				}
-				if who := author(a.get("as")); n.By != "" && !strings.EqualFold(n.By, who) {
+				if len(replies) > 0 {
+					fmt.Fprintf(os.Stderr, "replaced the text and kept %s under it: fusen restore %s brings the old text back\n", plural(len(replies), "reply", "replies"), n.ID)
+				} else if n.By != "" && !strings.EqualFold(n.By, who) {
 					fmt.Fprintf(os.Stderr, "replaced text last written by %s: fusen restore %s brings it back\n", n.By, n.ID)
 				}
 			}
@@ -685,11 +695,20 @@ func cmdEdit(a args) error {
 		if a.has("for") {
 			n.For = a.get("for")
 		}
-		n.By = author(a.get("as"))
-		keep(n, n.By)
+		n.By = who
+		keep(n, who)
 		return nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	// A mention reaches someone until they reply, and the text sits above the replies.
+	for _, name := range mentions(written) {
+		if !strings.EqualFold(name, who) && !needsReply(n, name) {
+			fmt.Fprintf(os.Stderr, "@%s has replied here before, so this does not ask them again: fusen reply %s \"@%s …\" does\n", name, n.ID, name)
+		}
+	}
+	return s.showUnread(os.Stdout, who, n)
 }
 
 func cmdRemove(a args) error {

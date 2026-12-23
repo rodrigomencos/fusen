@@ -150,8 +150,9 @@ func (c *confirmation) View() string {
 	// What was done gets the rows that are left, and loses its end before the keys do.
 	rows := c.h - lipgloss.Height(head) - lipgloss.Height(keys) - 2
 	parts := []string{head}
-	if said := lastReply(c.note.Body); said != "" && rows > 0 {
-		parts = append(parts, "", wrap.MaxHeight(rows).Render(said))
+	_, replies := splitReplies(c.note.Body)
+	if said, ok := findReply(replies, c.note.Question); ok && rows > 0 {
+		parts = append(parts, "", wrap.MaxHeight(rows).Render(said.Text))
 	}
 	return lipgloss.NewStyle().PaddingLeft(1).Render(strings.Join(append(parts, "", keys), "\n"))
 }

@@ -56,12 +56,13 @@ select { font: inherit; color: inherit; border: 1px solid var(--line); backgroun
 @media (prefers-reduced-motion: reduce) { .bump { animation: none; } }
 @media (max-width: 640px) { #count, #fit, #new-folder { display: none; } }
 
-#panel {
+#panel, #thread {
   position: fixed; z-index: 9; top: 64px; right: 12px; bottom: 12px; width: 360px; display: flex; flex-direction: column;
   background: var(--bar); backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
 }
-#panel[hidden] { display: none; }
-@media (max-width: 640px) { #panel { left: 12px; width: auto; } }
+#panel[hidden], #thread[hidden] { display: none; }
+#thread { width: 420px; }
+@media (max-width: 640px) { #panel, #thread { left: 12px; width: auto; } }
 .p-head { display: flex; align-items: center; gap: 6px; padding: 9px 9px 8px 12px; border-bottom: 1px solid var(--line); }
 .p-head .grow { flex: 1; }
 .p-head .x { flex: none; padding: 2px 8px; }
@@ -87,6 +88,29 @@ select { font: inherit; color: inherit; border: 1px solid var(--line); backgroun
 .row:hover .reopen, .row .reopen:focus-visible, .row.open .reopen { opacity: 1; }
 @media (hover: none) { .row .reopen { opacity: 1; } }
 .row-body { grid-column: 2 / -1; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
+
+.t-title { font-weight: 650; min-width: 0; padding: 0; border: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; }
+.t-scroll { flex: 1; overflow: auto; padding: 10px 12px; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.t-scroll > .task-row { padding: 0 0 8px; }
+.t-note:not(:empty) { padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
+.t-none { color: var(--muted); }
+.said { --in: 0; position: relative; margin: 0 0 4px calc(var(--in) * 18px); padding: 5px 8px; border-radius: 8px; }
+.said::before { content: ""; position: absolute; left: -8px; top: 2px; bottom: 2px; width: 2px; border-radius: 2px; background: var(--line); }
+.said[style="--in:0"]::before { display: none; }
+.said-head { display: flex; align-items: baseline; gap: 6px; font-size: 12px; color: var(--muted); }
+.said-head b { color: var(--ink); font-size: 13px; }
+.said-head .to { font-size: 11.5px; padding: 0 7px; margin-left: auto; opacity: 0; }
+.said:hover .to, .said .to:focus-visible, .said.on .to { opacity: 1; }
+@media (hover: none) { .said-head .to { opacity: 1; } }
+.said.on { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.said.asks { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.said-head .q { color: var(--accent); font-weight: 600; }
+.t-form { display: flex; flex-direction: column; gap: 6px; padding: 9px 12px 11px; border-top: 1px solid var(--line); }
+.t-form textarea { resize: none; height: 62px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--card); font-size: 13.5px; }
+.t-to { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.t-to[hidden], .t-form [hidden] { display: none; }
+.t-to button { padding: 0 7px; font-size: 11.5px; margin-left: auto; }
+.t-send { display: flex; justify-content: flex-end; gap: 6px; }
 .p-foot { display: flex; align-items: center; gap: 7px; padding: 8px 12px; border-top: 1px solid var(--line); font-size: 12.5px; color: var(--muted); }
 .p-foot[hidden] { display: none; }
 .p-foot input { margin: 0; accent-color: var(--accent); }
@@ -117,8 +141,13 @@ body.moving #viewport { cursor: grabbing; }
 .note.flash { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }
 .head { display: flex; align-items: flex-start; gap: 8px; padding: 9px 8px 4px 13px; cursor: grab; user-select: none; -webkit-user-select: none; }
 .head h2 { flex: 1; margin: 0; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
-.head .edit { font-size: 12px; padding: 1px 8px; opacity: 0; }
-.note:hover .edit, .edit:focus-visible { opacity: 1; }
+.head .edit, .head .say { font-size: 12px; padding: 1px 8px; opacity: 0; }
+.note:hover .edit, .edit:focus-visible, .note:hover .say, .say:focus-visible { opacity: 1; }
+.talk { display: flex; align-items: baseline; gap: 7px; margin: 0 9px 2px; padding: 3px 8px; border-color: transparent; background: color-mix(in srgb, var(--ink) 5%, transparent); font-size: 12px; text-align: left; }
+.talk .k { flex: none; font-weight: 600; }
+.talk .last { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ask:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 .body { flex: 1; min-height: 0; overflow: auto; padding: 2px 13px 8px; overflow-wrap: anywhere; }
 .foot { display: flex; align-items: center; gap: 8px; padding: 6px 13px 8px; font-size: 12px; color: var(--muted); cursor: grab; user-select: none; -webkit-user-select: none; }
 .foot .meta { white-space: nowrap; }
@@ -211,6 +240,15 @@ body.moving #viewport { cursor: grabbing; }
   <ul id="rows"></ul>
   <label class="p-foot"><input type="checkbox" id="show-done"> Keep done tasks on the canvas too</label>
 </aside>
+<aside id="thread" hidden aria-label="Replies">
+  <div class="p-head"><button class="t-title" title="Show it on the canvas"></button><span class="grow"></span><button class="x" title="Close the replies" aria-label="Close the replies">✕</button></div>
+  <div class="t-scroll"></div>
+  <form class="t-form">
+    <div class="t-to" hidden><span></span><button type="button">Cancel</button></div>
+    <textarea aria-label="Reply"></textarea>
+    <div class="t-send"><button type="button" class="completed" title="Mark the task as completed">Completed</button><button class="primary" title="Cmd or Ctrl with Enter sends too">Send</button></div>
+  </form>
+</aside>
 <div id="empty" hidden><p></p></div>
 
 <script>
@@ -263,9 +301,10 @@ const FENCE = /^\s*```/;
 const ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 const TASK = /^\[([ xX])\]\s+(.*)$/;
 
-function md(src) {
+// Boxes are numbered from the given one on, for text that is a part of a note.
+function md(src, task = 0) {
   const out = [], lines = src.split('\n');
-  let list = null, para = [], task = 0, m;
+  let list = null, para = [], m;
   const endPara = () => { if (para.length) out.push('<p>' + para.map(inline).join('<br>') + '</p>'); para = []; };
   const endList = () => { if (list) out.push('</' + list + '>'); list = null; };
   for (let i = 0; i < lines.length; i++) {
@@ -309,12 +348,60 @@ function md(src) {
 function toggleTask(body, n) {
   let k = 0, fenced = false;
   return body.split('\n').map(line => {
+    if (line.match(REPLY)) fenced = false; // code left open in one reply does not run on into the next
     if (FENCE.test(line)) { fenced = !fenced; return line; }
     const m = !fenced && line.match(ITEM);
     if (!m || !TASK.test(m[3]) || k++ !== n) return line;
     const at = line.indexOf('[', m[1].length + m[2].length);
     return line.slice(0, at + 1) + (line[at + 1] === ' ' ? 'x' : ' ') + line.slice(at + 2);
   }).join('\n');
+}
+
+// ---------- Replies ----------
+
+// A reply opens with a line naming who wrote it, when, its number and the reply it answers. See thread.go.
+const REPLY = /^\*\*([^*\n]+)\*\* · (\d{4}-\d{2}-\d{2} \d{2}:\d{2})(?: · #(\d+)(?: to #(\d+))?)?$/gm;
+const MAX_NEST = 2;
+
+// Takes a note's body apart into its text and its replies, each as HTML with its boxes
+// numbered the way toggleTask counts them. The replies come in the order they were written.
+function split(body) {
+  const heads = [...body.matchAll(REPLY)], text = heads.length ? body.slice(0, heads[0].index).trim() : body;
+  let boxes = 0, last = 0;
+  const html = src => { const out = md(src, boxes); boxes += (out.match(/ data-task="/g) || []).length; return out; };
+  const said = html(text);
+  return {text, html: said, replies: heads.map((m, i) => {
+    const src = body.slice(m.index + m[0].length, heads[i + 1]?.index).trim();
+    return {n: last = Math.max(+m[3] || 0, last + 1), by: m[1], at: m[2].replace(' ', 'T'), to: +m[4] || 0, text: src, html: html(src)};
+  })};
+}
+
+// Puts replies in reading order, each under the one it answers.
+function threaded(replies) {
+  const under = new Map([[0, []]]), out = [];
+  for (const r of replies) {
+    under.get(under.has(r.to) ? r.to : 0).push(r);
+    under.set(r.n, []);
+  }
+  const add = (to, depth) => { for (const r of under.get(to)) { out.push({...r, depth}); add(r.n, depth + 1); } };
+  add(0, 0);
+  return out;
+}
+
+const count = (k, one, many) => k === 1 ? '1 ' + one : k + ' ' + many;
+const plain = src => inline(src.split('\n').join(' '));
+
+// The reply that waits on an answer: from the person looking, or from whoever a blocked task asks.
+function askingIn(n, replies) {
+  const k = n.asking || (n.state === 'blocked' && n.question);
+  return replies.find(r => r.n === k) || ((n.needsMe || n.state === 'blocked') && !n.asks ? replies.at(-1) : undefined);
+}
+
+function threadHTML(n, replies, on) {
+  const ask = askingIn(n, replies), by = k => replies.find(r => r.n === k)?.by;
+  return threaded(replies).map(r => `<article class="said${r.n === on ? ' on' : ''}${r.n === ask?.n ? ' asks' : ''}" data-n="${r.n}" style="--in:${Math.min(r.depth, MAX_NEST)}">
+    <div class="said-head"><b>${esc(r.by)}</b>${r.depth > MAX_NEST ? `<span>to ${esc(by(r.to))}</span>` : ''}<time datetime="${esc(r.at)}">${ago(r.at)}</time>${r.n === ask?.n ? `<span class="q">${n.needsMe ? 'asks you' : 'the question'}</span>` : ''}<button class="to">Reply</button></div>
+    <div class="md">${r.html}</div></article>`).join('');
 }
 
 // The wedo checklist a note shows: its name, how far along it is, and its items.
@@ -414,6 +501,7 @@ function apply(state) {
   }
   showCrumbs();
   applyFilter();
+  renderThread();
   if (finishing.length && !prefs.showDone) putAway(finishing);
 }
 
@@ -507,7 +595,7 @@ function taskRow(n) {
   const until = n.until ? new Date(n.until).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : '';
   const text = {
     claimed: `claimed · ${n.holder} · until ${until}`,
-    blocked: (confirming(n) ? 'asks if it is completed' : `blocked · ${(n.blocked || 'needs input').replace(/_/g, ' ')}`) + (n.holder ? ' · ' + n.holder : ''),
+    blocked: (confirming(n) ? 'asks if it is completed' : n.asks && !n.needsMe ? 'asks ' + n.asks.join(', ') : `blocked · ${(n.blocked || 'needs input').replace(/_/g, ' ')}`) + (n.holder ? ' · ' + n.holder : ''),
     waiting: waitingOn(n),
   }[n.state] || n.state;
   if (text) chips.push(`<span class="chip ${esc(n.state)}" title="${esc(text)}">${esc(text)}</span>`);
@@ -522,12 +610,16 @@ function paint(el, n) {
   el.classList.toggle('folder', folder);
   el.classList.toggle('needs-me', !!n.needsMe || n.holds?.needsMe > 0);
   el.dataset.color = n.color || '';
-  const asks = n.needsMe || n.state === 'blocked';
+  // Only who a question asks can answer it. One that does not say is anyone's.
+  const asks = n.needsMe || (n.state === 'blocked' && !n.asks);
+  const {html, replies} = split(n.body), ask = askingIn(n, replies), last = replies.at(-1);
+  const text = html + (ask ? `<div class="ask">${ask.by === n.holder ? '' : `<p><strong>${esc(ask.by)}</strong></p>`}${ask.html}</div>` : '') + wedoList(n);
   el.innerHTML = `
-    <header class="head"><h2>${esc(n.title || n.id)}</h2><button class="edit">Edit</button>${folder ? '<button class="open" title="Open the folder (or double-click it)">Open</button>' : ''}</header>
+    <header class="head"><h2>${esc(n.title || n.id)}</h2><button class="say" title="Reply under this note">Reply</button><button class="edit">Edit</button>${folder ? '<button class="open" title="Open the folder (or double-click it)">Open</button>' : ''}</header>
     ${folder ? holdsRow(n) : taskRow(n)}
-    <div class="body md">${md(n.body) + wedoList(n) || `<p class="none">${folder ? 'Edit it to say what this folder is for' : 'Empty note'}</p>`}</div>
+    <div class="body md">${text || `<p class="none">${folder ? 'Edit it to say what this folder is for' : 'Empty note'}</p>`}</div>
     ${asks ? `<form class="reply"><input aria-label="Reply" placeholder="${confirming(n) ? 'Not yet? Say what is missing' : n.state === 'blocked' ? 'Answer to unblock' : 'Reply'}"><button>Send</button>${confirming(n) ? '<button type="button" class="primary completed" title="Mark the task as completed">Completed</button>' : ''}</form>` : ''}
+    ${last ? `<button class="talk" title="Read the replies"><span class="k">${count(replies.length, 'reply', 'replies')}</span><span class="last">${last === ask ? '' : `${esc(last.by)}: ${plain(last.text)}`}</span></button>` : ''}
     <footer class="foot">
       <span class="meta">${n.by ? esc(n.by) + ' · ' : ''}<time datetime="${esc(n.updated)}">${ago(n.updated)}</time></span>
       <span class="chips">${n.labels.map(l => `<span class="chip">${esc(l)}</span>`).join('')}</span>
@@ -539,7 +631,68 @@ function paint(el, n) {
     input.value = draft.value;
     if (typing) input.focus();
   }
-  if (asks) el.querySelector('.body').scrollTop = 1e6;
+  // What is asked shows from its first line, however long the text above it is.
+  const body = el.querySelector('.body'), asked = body.querySelector('.ask');
+  if (asks) body.scrollTop = asked ? asked.offsetTop - body.offsetTop : 1e6;
+}
+
+// ---------- The thread ----------
+
+// The replies of one note, beside the canvas, and where to write one.
+let thread = '';          // the note whose replies are open
+let answering = 0;        // the reply being answered, or 0 for the note itself
+let threadShown = '';
+const drafts = new Map(); // note -> what was being typed under it
+
+function openThread(id) {
+  const box = $('.t-form textarea');
+  if (thread) drafts.set(thread, box.value);
+  thread = id;
+  answering = 0;
+  threadShown = '';
+  box.value = drafts.get(id) || '';
+  renderThread();
+  renderList();
+  if (!id) return;
+  const at = $('#thread .said.asks') || $('#thread .said:last-child');
+  if (at) at.scrollIntoView({block: 'nearest'});
+  box.focus();
+}
+
+function renderThread() {
+  const n = notes.get(thread);
+  $('#thread').hidden = !n;
+  if (!n) { thread = ''; return; }
+  $('#thread').dataset.id = thread;
+  const {html, replies} = split(n.body), to = replies.find(r => r.n === answering);
+  if (!to) answering = 0;
+  $('.t-title').textContent = n.title || n.id;
+  const out = `${isFolder(n) ? '' : taskRow(n)}<div class="t-note md">${html}</div>${threadHTML(n, replies, answering) || '<p class="t-none">No replies yet.</p>'}`;
+  if (out !== threadShown) $('.t-scroll').innerHTML = threadShown = out;
+  // A reply to someone else than who asked is talk, and leaves the question open.
+  const asked = n.needsMe && n.state === 'blocked', open = asked && to && to.by.toLowerCase() !== (n.holder || '').toLowerCase();
+  $('.t-to').hidden = !to;
+  $('.t-to span').textContent = to ? `Replying to ${to.by}${open ? `. ${n.holder} still waits for your answer` : ''}` : '';
+  $('.t-form textarea').placeholder = asked && !open ? (confirming(n) ? 'Not yet? Say what is missing' : 'Answer ' + (n.holder || 'to unblock')) : 'Reply';
+  $('.t-form .completed').hidden = !(asked && confirming(n));
+}
+
+function answerTo(k) {
+  answering = k;
+  renderThread();
+  $('.t-form textarea').focus();
+}
+
+async function sendThread() {
+  const box = $('.t-form textarea'), text = box.value.trim(), id = thread;
+  if (!text) return;
+  try {
+    await api('POST', notePath(id) + '/reply', {text, to: answering});
+    drafts.delete(id);
+    if (thread === id) { box.value = ''; answering = 0; }
+    await load();
+    $('#thread .said:last-child')?.scrollIntoView({block: 'nearest'});
+  } catch (err) { report(err); }
 }
 
 async function complete(id) {
@@ -569,7 +722,10 @@ function showNextWaiting() {
 }
 
 // How much of the canvas's right side the list covers.
-const covered = () => !$('#panel').hidden && innerWidth > 640 ? $('#panel').offsetWidth + 24 : 0;
+const covered = () => {
+  const side = [$('#thread'), $('#panel')].find(p => !p.hidden);
+  return side && innerWidth > 640 ? side.offsetWidth + 24 : 0;
+};
 
 // Brings a note into the middle of the part of the canvas the list does not cover,
 // opening the folder it is in first.
@@ -692,12 +848,13 @@ async function deleteNote(id) {
 }
 
 async function onTask(box) {
-  const id = box.closest('.note').dataset.id, n = notes.get(id);
+  const id = box.closest('[data-id]').dataset.id, n = notes.get(id);
   try {
     const saved = await api('PUT', notePath(id), {body: toggleTask(n.body, +box.dataset.task), rev: n.rev});
     if (saved.conflict) return load();
     notes.set(id, saved);
     paint(els.get(id), saved);
+    renderThread();
   } catch (err) { report(err); load(); }
 }
 
@@ -745,14 +902,6 @@ const createdAt = n => ms(n.created) || ms(n.updated);
 const finishedAt = n => ms(n.finished) || ms(n.updated);
 const expanded = new Set(); // done tasks opened in the list
 
-// The text of a note's newest signed reply, which for a finished task is usually its result.
-const REPLY = /^\*\*[^*\n]+\*\* · \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/gm;
-function lastReply(body) {
-  let end = -1;
-  for (const m of body.matchAll(REPLY)) end = m.index + m[0].length;
-  return end < 0 ? '' : body.slice(end).trim();
-}
-
 function sorted(list, done) {
   const at = done ? finishedAt : createdAt;
   const title = n => n.title || n.id;
@@ -780,6 +929,8 @@ function openRow(n) {
     waiting: waitingOn(n),
   }[n.state] || n.state));
   if (n.labels.length) bits.push(esc(n.labels.join(', ')));
+  const said = split(n.body).replies.length;
+  if (said) bits.push(count(said, 'reply', 'replies'));
   bits.push(esc(when));
   return `<li class="row" data-id="${esc(n.id)}" data-color="${esc(n.color || '')}">
     <span class="strip"></span>
@@ -788,10 +939,11 @@ function openRow(n) {
 }
 
 function doneRow(n) {
-  const open = expanded.has(n.id), result = lastReply(n.body);
+  const open = expanded.has(n.id), {html, replies} = split(n.body);
+  const result = (replies.find(r => r.n === n.result) || replies.at(-1))?.text;
   const meta = `<span class="${esc(n.state)}">${esc(n.state)}</span>${n.by ? ' by ' + esc(n.by) : ''} · ${esc(ago(new Date(finishedAt(n))))}${whereText(n) ? ' · ' + whereText(n) : ''}`;
   // Checkboxes here are only for reading: ticking happens on the card.
-  const body = open ? `<div class="row-body md">${(md(n.body) + wedoList(n)).replace(/<input /g, '<input disabled ') || '<p class="none">Empty note</p>'}</div>` : '';
+  const body = open ? `<div class="row-body md">${(html + wedoList(n)).replace(/<input /g, '<input disabled ') || (result ? '' : '<p class="none">Empty note</p>')}${result ? `<div class="ask">${md(result).replace(/<input /g, '<input disabled ')}</div>` : ''}<button class="talk">${replies.length ? count(replies.length, 'reply', 'replies') : 'Reply'}</button></div>` : '';
   return `<li class="row${open ? ' open' : ''}" data-id="${esc(n.id)}" data-color="${esc(n.color || '')}">
     <span class="strip"></span>
     <button class="row-main" aria-expanded="${open}" title="${open ? 'Hide' : 'Show'} the whole note"><span class="row-title">${esc(n.title || n.id)}</span><span class="row-meta">${meta}</span>${result && !open ? `<span class="row-result">${inline(result.split('\n').join(' '))}</span>` : ''}</button>
@@ -805,7 +957,7 @@ function renderList() {
   const all = [...notes.values()].filter(n => !here || homeOf(n) === here), done = all.filter(isDone), panel = prefs.panel;
   $('#done-n').textContent = done.length;
   for (const b of document.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', b.dataset.panel === panel);
-  $('#panel').hidden = !panel;
+  $('#panel').hidden = !panel || !!thread; // the replies of a note take the list's place
   if (!panel) return;
   const q = query();
   let list = panel === 'done' ? done : all.filter(n => !isDone(n));
@@ -827,6 +979,7 @@ function renderList() {
 }
 
 function setPanel(panel) {
+  if (thread) openThread('');
   prefs.panel = panel;
   savePrefs();
   renderList();
@@ -964,6 +1117,7 @@ world.addEventListener('click', e => {
   if (!el) return;
   if (e.target.closest('.edit')) return openEditor(el.dataset.id);
   if (e.target.closest('.open')) return go(el.dataset.id);
+  if (e.target.closest('.talk, .say')) return openThread(el.dataset.id);
   if (e.target.closest('.completed')) return complete(el.dataset.id);
   if (!editor || editor.el !== el) return;
   const sw = e.target.closest('.sw');
@@ -986,9 +1140,25 @@ world.addEventListener('change', e => {
   else if (e.target.matches('input[data-item]')) onItem(e.target);
 });
 
+$('#thread').addEventListener('click', e => {
+  const to = e.target.closest('.to');
+  if (to) return answerTo(+to.closest('.said').dataset.n);
+  if (e.target.closest('.t-to button')) return answerTo(0);
+  if (e.target.closest('.completed')) return complete(thread);
+  if (e.target.closest('.t-title')) return centerOn(thread);
+  if (e.target.closest('.x')) openThread('');
+});
+$('#thread').addEventListener('change', e => { if (e.target.matches('input[data-task]')) onTask(e.target); });
+$('.t-form').addEventListener('submit', e => { e.preventDefault(); sendThread(); });
+$('.t-form').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) sendThread();
+  else if (e.key === 'Escape') { if (answering) answerTo(0); else openThread(''); }
+});
+
 addEventListener('keydown', e => {
   // Escape closes the list first, then leaves the folder.
   if (!editor && e.key === 'Escape' && !e.target.closest('input, textarea, select')) {
+    if (thread) return openThread('');
     if (prefs.panel) return setPanel('');
     if (here) return go('');
   }
@@ -1013,6 +1183,7 @@ $('#rows').addEventListener('click', e => {
   if (!row) return;
   const id = row.dataset.id;
   if (e.target.closest('.reopen')) return reopen(id);
+  if (e.target.closest('.talk')) return openThread(id);
   if (!e.target.closest('.row-main')) return;
   if (prefs.panel !== 'done') {
     if (innerWidth <= 640) setPanel(''); // on a phone the list covers the canvas

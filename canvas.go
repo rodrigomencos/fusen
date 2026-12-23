@@ -274,7 +274,41 @@ func wedoLines(n Note, width int, th theme) []line {
 	return append([]line{head}, out...)
 }
 
-// mdLines lays a note's Markdown out as styled lines no wider than width.
+// noteLines lays a note out: its text, then its replies, each under the one it answers.
+func noteLines(body string, width int, th theme) []line {
+	text, replies := splitReplies(body)
+	out := mdLines(text, width, th)
+	// Boxes are numbered in the order they are written, which replies are not shown in.
+	boxes, first := len(checklist(text)), map[int]int{}
+	for _, r := range replies {
+		first[r.N] = boxes
+		boxes += len(checklist(r.Text))
+	}
+	for _, r := range threaded(replies) {
+		depth := min(r.Depth, maxNest)
+		pad := span{strings.Repeat("│ ", depth), attr{fg: th.faint}}
+		when := fmt.Sprintf(" · %s · #%d", r.At, r.N)
+		if r.Depth > maxNest {
+			when += toText(r.To)
+		}
+		if depth == 0 && len(out) > 0 {
+			out = append(out, line{task: -1})
+		}
+		out = append(out, wrapBlock([]span{pad}, []span{{r.By, attr{fg: th.ink, bold: true}}, {when, attr{fg: th.muted}}}, width)...)
+		for _, l := range mdLines(r.Text, width-2*depth, th) {
+			if l.box() {
+				l.task += first[r.N]
+				l.spans[0] = span{pad.text + l.spans[0].text, pad.a} // the indent, which comes before the box
+			} else {
+				l.spans = append([]span{pad}, l.spans...)
+			}
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// mdLines lays Markdown out as styled lines no wider than width.
 func mdLines(body string, width int, th theme) []line {
 	var out []line
 	tasks, fenced := 0, false
@@ -442,11 +476,14 @@ func words(s string) []string {
 	return out
 }
 
-// toggleTask flips the nth task in a note's Markdown, counting as mdLines does.
+// toggleTask flips the nth task in a note's Markdown, counting as noteLines does.
 func toggleTask(body string, n int) string {
 	lines := strings.Split(body, "\n")
 	k, fenced := 0, false
 	for i, l := range lines {
+		if reReply.MatchString(l) {
+			fenced = false // code left open in one reply does not run on into the next
+		}
 		if reFence.MatchString(l) {
 			fenced = !fenced
 			continue
@@ -481,7 +518,7 @@ const (
 
 // cardBody is a note's laid-out text and how many rows of it the card shows.
 func cardBody(n Note, r cellRect, th theme) ([]line, int) {
-	lines := mdLines(n.Body, r.w-4, th)
+	lines := noteLines(n.Body, r.w-4, th)
 	if n.isFolder() {
 		// What the folder holds comes first, then what it is for.
 		lines = append([]line{{spans: []span{{n.Holds.String(), attr{fg: th.muted}}}, task: -1}}, lines...)

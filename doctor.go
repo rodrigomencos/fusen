@@ -121,9 +121,10 @@ func examine(notes []Note, now time.Time, staleDays int) []Finding {
 		if open && now.Sub(n.Updated) > time.Duration(staleDays)*24*time.Hour {
 			stale = append(stale, n)
 		}
-		if open && len(n.Body) > doctorBig {
+		// What fusen read gives of it: older replies are left out of that.
+		if body, _ := newestReplies(n.Body, readReplies); open && len(body) > doctorBig {
 			add("big", []string{n.ID}, "move what is settled into its own note or delete it, so the next reader gets what matters",
-				"%s holds %d KB of text", n.ID, len(n.Body)>>10)
+				"%s holds %d KB of text", n.ID, len(body)>>10)
 		}
 	}
 

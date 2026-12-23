@@ -243,10 +243,11 @@ func (s *server) updateNote(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// replyNote adds the person's reply under a note, which also answers a task blocked on a question.
+// replyNote adds the person's reply under a note, which also answers a task blocked on a question for them.
 func (s *server) replyNote(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Text string `json:"text"`
+		To   int    `json:"to"` // the reply it answers, or 0 for the note itself
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || strings.TrimSpace(in.Text) == "" {
 		http.Error(w, "a reply needs text", http.StatusBadRequest)
@@ -255,8 +256,7 @@ func (s *server) replyNote(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, err := s.store.change(r.PathValue("id"), func(n *Note, _ []Note) error {
-		answer(n, os.Getenv("USER"), in.Text)
-		return nil
+		return answer(n, os.Getenv("USER"), in.Text, in.To)
 	})
 	if err != nil {
 		fail(w, err)

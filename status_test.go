@@ -58,14 +58,14 @@ func TestConfirm(t *testing.T) {
 			return err
 		}
 		addReply(n, "claude", "Capped at 50.")
-		block(n, "claude", confirmDone)
+		block(n, "claude", confirmDone, "alex")
 		return nil
 	}
 	n := change(t, s, "cap", ask)
 	if !waitsOn(n, "alex") || waitsOn(n, "codex") {
 		t.Error("it should wait on the person, and on nobody else")
 	}
-	if got := question(n); got != "Is it completed? Capped at 50." {
+	if got := question(n, "alex"); got != "Is it completed? Capped at 50." {
 		t.Errorf("it asks %q", got)
 	}
 	if r := s.asking(n); r.kind != "permission" {
@@ -73,7 +73,7 @@ func TestConfirm(t *testing.T) {
 	}
 
 	// Not yet: the answer hands it back to the agent.
-	n = change(t, s, "cap", func(n *Note, _ []Note) error { answer(n, "alex", "Badges too."); return nil })
+	n = change(t, s, "cap", func(n *Note, _ []Note) error { return answer(n, "alex", "Badges too.", 0) })
 	if n.Task != "claimed" || n.Holder != "claude" || waitsOn(n, "alex") {
 		t.Errorf("after not yet: %s held by %q", n.Task, n.Holder)
 	}

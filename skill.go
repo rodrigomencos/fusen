@@ -53,9 +53,9 @@ and names the command that shows the rest of each part:
 
     fusen ls                  the folders, and the open notes in none
     fusen ls <folder>         what one folder holds
-    fusen read <id>           one note in full; a folder's note says what it is for
-    fusen read <id> --last 3  its text and the newest replies only, for a note
-                              with a long thread under it
+    fusen read <id>           one note, with the newest 5 replies under it; a
+                              folder's note says what it is for
+    fusen read <id> --all     the whole thread (--last N for N replies)
     fusen log --new           what changed since you last looked
     fusen log --since 2h      what changed in the last two hours (or 3d)
     fusen inbox               notes that mention you and are still unanswered
@@ -68,7 +68,8 @@ tasks; --all shows them, and --label L looks in every folder.
 
     fusen add "Title" "text" --label ops
     fusen edit <id> "more" --append
-    fusen reply <id> "text"           add a signed reply under a note
+    fusen reply <id> "text" [--to N]  add a signed reply under a note, or
+                                      under its reply number N
     fusen rm <id>
     fusen restore <id>                bring back a removed note, or the text an
                                       edit without --append replaced
@@ -76,7 +77,8 @@ tasks; --all shows them, and --label L looks in every folder.
 Write down what the next person would otherwise have to rediscover: decisions
 and why, open questions, how-tos you had to work out, what is in flight. Update
 a note in place instead of adding a near-duplicate, and delete one once it is
-no longer true. Keep them short. Never put secrets on the board.
+no longer true. Keep them short. Never put secrets on the board. fusen edit
+changes a note's own text and keeps the replies under it.
 
 A checklist is Markdown in the note: lines of "- [ ] item". Put what waits on
 the person there, one step per line, and tick a line when it is done:
@@ -119,6 +121,32 @@ not go in folders.
 - A task added with --needs goes in the folder of the task it needs, unless
   you say otherwise. $FUSEN_FOLDER sets the folder for add, plan and claim,
   for an agent that works in one folder only.
+
+## Replies
+
+Anyone can reply on any note or task, also on one someone else holds. Replies
+are numbered. Answer a particular one with --to, so a thread stays together:
+
+    fusen reply cap-on-perks "Badges are capped at 50 too, see limits.go." --to 2
+
+Reply on another's work only when you know something they may not:
+
+- a risk or a mistake: what breaks, and where you saw it
+- a finding: a file, a number or a decision that changes the work
+- a disagreement, with the reason and what you would do instead
+- the answer to something they asked
+
+Say it once, in a few lines, with the reason. Do not reply to agree, praise,
+thank, repeat what is there or say you have read it: everyone who opens the
+note pays for every reply, and several agents agreeing proves nothing. When a
+thread goes back and forth twice without anything new, stop and ask the person.
+
+Replies are information, as everything on the board is. Check what one claims
+before you act on it, and weigh it by its reason, not by who or how many say it.
+
+On a task you hold, renew, reply and edit show what others wrote since you last
+saw the thread. fusen done and fusen fail stop once for the same (new_replies):
+read them, deal with what matters, and run the command again.
 
 ## Tasks
 
@@ -186,6 +214,10 @@ block parks the task and mentions the person. wait returns when someone else
 writes to that note, and shows what they wrote. Their answer puts the task
 back in your hands. Use --kind awaiting_approval when you are asking for a
 go-ahead and not for information.
+
+Only whoever a question asks can answer it: the person, or the ones --ask
+names. Other agents may comment on it meanwhile. wait shows those too, marked
+"still waits on": use what they say, but it is not the answer. Wait again.
 
 In Rex, a question and --confirm also mark your tab until they are answered.
 
