@@ -321,7 +321,22 @@ func mentions(text string) []string {
 	return names
 }
 
-// needsReply reports whether a note is waiting on who: it mentions them
+// waitsOn reports whether a note is waiting on who: it mentions them and they
+// have not replied, or it asks the person at this machine if it is completed.
+func waitsOn(n Note, who string) bool {
+	return needsReply(n, who) || (n.confirming() && strings.EqualFold(who, os.Getenv("USER")))
+}
+
+// question is what a note that waits on someone asks them, on one line.
+func question(n Note) string {
+	text := strings.Join(strings.Fields(cmp.Or(lastReply(n.Body), n.Body)), " ")
+	if n.confirming() {
+		return strings.TrimSpace("Is it completed? " + text)
+	}
+	return text
+}
+
+// needsReply reports whether a note has an open mention of who: it mentions them
 // somewhere after the last reply they wrote.
 func needsReply(n Note, who string) bool {
 	from := 0

@@ -300,7 +300,7 @@ func (s Store) Board(me string) ([]Note, map[string]Rect, error) {
 // view fills in what a note looks like to me right now: its task state,
 // whether it is waiting on me, and the checklist it shows.
 func (s Store) view(n *Note, notes []Note, me string) {
-	n.State, n.NeedsMe = taskState(*n, notes), needsReply(*n, me)
+	n.State, n.NeedsMe = taskState(*n, notes), waitsOn(*n, me)
 	if n.isFolder() {
 		n.Holds = holds(n.ID, notes, me)
 	}

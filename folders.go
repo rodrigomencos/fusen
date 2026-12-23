@@ -71,7 +71,7 @@ func holds(id string, notes []Note, me string) *Holds {
 		default:
 			h.Open++
 		}
-		if needsReply(n, me) {
+		if waitsOn(n, me) {
 			h.NeedsMe++
 		}
 	}

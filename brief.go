@@ -88,7 +88,7 @@ func brief(w io.Writer, s Store, who string) error {
 	if len(asked) > 0 {
 		fmt.Fprintln(w, "\nWaiting on you:")
 		briefList(w, asked, "fusen inbox", func(n Note) string {
-			return briefCut(strings.Join(strings.Fields(cmp.Or(lastReply(n.Body), n.Body)), " "), 120)
+			return briefCut(question(n), 120)
 		})
 	}
 	if len(mine) > 0 {

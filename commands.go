@@ -151,6 +151,9 @@ func stateText(n Note) string {
 	case "claimed":
 		return "claimed until " + n.Until.Local().Format("15:04")
 	case "blocked":
+		if n.confirming() {
+			return "asks if it is completed"
+		}
 		return "blocked: " + cmp.Or(n.Blocked, "needs_input")
 	case "waiting":
 		return "waiting on " + strings.Join(n.Needs, ", ")
@@ -242,8 +245,11 @@ func claimOne(s Store, a args, lease time.Duration, deadline time.Time) (Note, e
 
 // cmdTask runs the commands that change one task or add to one note.
 func cmdTask(verb string, a args) error {
-	if err := a.allow("as", "lease", "kind", "ask"); err != nil {
+	if err := a.allow("as", "lease", "kind", "ask", "confirm"); err != nil {
 		return err
+	}
+	if a.has("confirm") && verb != "done" {
+		return errors.New("--confirm goes with fusen done")
 	}
 	needsText := slices.Contains([]string{"fail", "block", "reply", "cancel"}, verb)
 	takesText := needsText || verb == "done"
@@ -305,6 +311,10 @@ func cmdTask(verb string, a args) error {
 			if text != "" {
 				addReply(n, who, text)
 			}
+			if a.has("confirm") {
+				block(n, who, confirmDone)
+				return nil
+			}
 			settle(n, who, map[string]string{"done": "done", "fail": "failed"}[verb])
 		case "block":
 			// A question nobody is told about is not asked: mention the person unless the text already names someone.
@@ -319,7 +329,18 @@ func cmdTask(verb string, a args) error {
 	if err != nil {
 		return err
 	}
+	if verb == "block" || a.has("confirm") {
+		if err := s.raise(n); err != nil {
+			return err
+		}
+	}
 	switch {
+	case a.has("confirm"):
+		where := "on the board"
+		if askBeside(s, n.ID) {
+			where = "on the board and in a pane beside you"
+		}
+		fmt.Printf("%s: asked the person %s if it is completed. fusen wait %s returns when they answer\n", n.ID, where, n.ID)
 	case verb == "reply":
 		fmt.Println("replied on", n.ID)
 	case n.Task == "claimed":
@@ -372,7 +393,12 @@ func cmdRun(a args) error {
 	cmd := exec.Command(a.rest[0], a.rest[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = append(os.Environ(), "FUSEN_TASK="+n.ID, "FUSEN_AS="+who)
+	// The terminal the command runs in shows how it goes, and that it ended after it has.
+	tell := func(state, msg string) {
+		tellHere(report{id: s.reportID(n.ID), state: state, title: cmp.Or(n.Title, n.ID), msg: msg})
+	}
 	finish := func(state, text string) error {
+		tell(map[string]string{"done": "done", "failed": "error", "ready": "clear"}[state], text)
 		_, err := s.change(n.ID, func(n *Note, notes []Note) error {
 			if err := held(n, notes, who); err != nil {
 				return err
@@ -390,6 +416,7 @@ func cmdRun(a args) error {
 		finish("ready", "")
 		return err
 	}
+	tell("working", strings.Join(a.rest, " "))
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
 	signals := make(chan os.Signal, 1)
@@ -446,7 +473,7 @@ func cmdInbox(a args) error {
 		fmt.Println("nothing is waiting on", who)
 	}
 	for _, n := range notes {
-		text, more := cut(strings.Join(strings.Fields(cmp.Or(lastReply(n.Body), n.Body)), " "), 160)
+		text, more := cut(question(n), 160)
 		if more != "" {
 			text += "…"
 		}

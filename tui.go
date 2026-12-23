@@ -106,6 +106,9 @@ type tui struct {
 	ed          *editor
 	status      string
 	statusUntil time.Time
+
+	tell func(report) // nil when the terminal is not told what waits on the person
+	told string       // the last report it got
 }
 
 func runTUI(store Store, graphics string) error {
@@ -116,6 +119,9 @@ func runTUI(store Store, graphics string) error {
 	m := &tui{store: store, th: detectTheme(), flash: map[string]time.Time{}}
 	if graphicsSupported(graphics) {
 		m.gfx = newKitty(tty, m.th)
+	}
+	if statusWanted() {
+		m.tell = func(r report) { tty.WriteString(r.String()) }
 	}
 	if err := m.reload(false); err != nil {
 		return err
@@ -165,7 +171,38 @@ func (m *tui) reload(flash bool) error {
 	if !m.shown(m.sel) {
 		m.sel = ""
 	}
+	m.tellWaiting()
 	return nil
+}
+
+// tellWaiting has the terminal mark the board's own tab while something on it
+// waits on the person.
+func (m *tui) tellWaiting() {
+	if m.tell == nil {
+		return
+	}
+	var waiting []Note
+	for _, n := range m.notes {
+		if n.NeedsMe {
+			waiting = append(waiting, n)
+		}
+	}
+	r := report{state: "clear"}
+	switch len(waiting) {
+	case 0:
+		if m.told == "" {
+			return
+		}
+	case 1:
+		r = m.store.asking(waiting[0])
+	default:
+		r = report{state: "blocked", kind: "question", title: "fusen", msg: fmt.Sprintf("%d notes are waiting on you", len(waiting))}
+	}
+	r.id = "fusen/board"
+	if s := r.String(); s != m.told {
+		m.tell(r)
+		m.told = s
+	}
 }
 
 // shown reports whether a note is on the canvas: it is in the folder on show,
@@ -390,6 +427,9 @@ func (m *tui) syncImages() {
 
 func (m *tui) quit() tea.Cmd {
 	m.leave()
+	if m.told != "" {
+		m.tell(report{id: "fusen/board", state: "clear"})
+	}
 	return tea.Quit
 }
 
@@ -521,7 +561,10 @@ func (m *tui) key(msg tea.KeyMsg) tea.Cmd {
 		m.mode = modeConfirm
 	case "r":
 		m.mode = modeReply
-	case "t":
+	case "y", "t":
+		if k == "y" && !n.confirming() {
+			return nil
+		}
 		if n.isFolder() {
 			m.say("A folder is not a task. Enter opens it.")
 			return nil
@@ -995,6 +1038,8 @@ func (m *tui) statusBar() string {
 		right = "ctrl+s save  esc cancel  tab next field"
 	case m.sel != "" && m.notes[m.sel].isFolder():
 		right = "enter open  e edit  c color  d delete  E $EDITOR  shift+arrows move  ctrl+arrows resize"
+	case m.notes[m.sel].confirming():
+		right, loud = "Completed? y yes  r not yet, say what is missing", true
 	case m.sel != "":
 		right = "e edit  r reply  t task  c color  d delete  1-9 tick  E $EDITOR  shift+arrows move  ctrl+arrows resize"
 	case m.here != "":
