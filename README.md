@@ -15,6 +15,8 @@ A board of sticky notes that lives in your project, kept by you and your agents.
 | Two agents pick up the same piece of work. | An agent claims a task before starting. Of two claims made at the same moment, one wins and the other is told who holds it. |
 | An agent dies halfway and its work is stuck as "in progress". | A claim is a 15-minute lease that the agent's own replies keep alive. Once it stops writing, the task goes back to the queue on its own. |
 | A stuck agent guesses, or stops without telling you. | It parks the task on a question and waits. The note shows "needs you" on your canvas, and your reply hands the task back. |
+| An agent asks you something in a tab you aren't looking at. | In [Rex](#in-rex), that agent's tab is marked until you answer, with nothing else open. |
+| An agent calls its work done, and you find out later that it wasn't. | `fusen done --confirm` asks you first. "Not yet" hands the task back with what is missing. |
 | You can't tell what your agents are doing right now. | One canvas shows every note and task, who holds what, and what is waiting on you. It updates within half a second of an agent writing. |
 | You have to ask each agent what changed while you were away. | `fusen log --new` lists what changed since you, or that agent's session, last looked. |
 | Every session starts by reading the whole board, and the board grows every week. | `fusen brief` is one short look: what changed, what waits on the agent, its tasks, and what is ready to take. It stays a few lines long on any board. |
@@ -286,6 +288,8 @@ The task then asks you if it is completed. Say yes with the **Completed**
 button on the canvas, `y` in `fusen tui`, or `fusen done <id>`. A reply means
 not yet: it says what is missing and hands the task back to the agent.
 `fusen confirm <id>` asks the same in any terminal.
+
+<img src="docs/confirm.png" width="380" alt="A finished task on the canvas, asking the person if it is completed, with a box to say what is missing">
 
 ### In Rex
 
