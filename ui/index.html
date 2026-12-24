@@ -48,13 +48,16 @@ select { font: inherit; color: inherit; border: 1px solid var(--line); backgroun
 .seg button { border-radius: 0; white-space: nowrap; }
 .seg button:first-child { border-radius: 7px 0 0 7px; }
 .seg button:last-child { border-radius: 0 7px 7px 0; margin-left: -1px; }
+[data-view=overview] .on-canvas + button { border-radius: 7px; margin-left: 0; }
 .seg button[aria-pressed=true] { position: relative; border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
 .seg .n { margin-left: 5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .seg button[aria-pressed=true] .n { color: inherit; }
 .bump { animation: bump .9s ease-out; }
 @keyframes bump { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
 @media (prefers-reduced-motion: reduce) { .bump { animation: none; } }
-@media (max-width: 640px) { #count, #fit, #new-folder { display: none; } }
+[data-view=overview] .on-canvas, .ordered-board #tidy { display: none; }
+@media (max-width: 1080px) { #count, #new-folder { display: none; } }
+@media (max-width: 640px) { #fit, #tidy { display: none; } }
 
 #panel, #thread {
   position: fixed; z-index: 9; top: 64px; right: 12px; bottom: 12px; width: 360px; display: flex; flex-direction: column;
@@ -89,6 +92,7 @@ select { font: inherit; color: inherit; border: 1px solid var(--line); backgroun
 @media (hover: none) { .row .reopen { opacity: 1; } }
 .row-body { grid-column: 2 / -1; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; overflow-wrap: anywhere; }
 
+#thread .p-head button:not(.t-title) { flex: none; font-size: 13px; padding: 2px 9px; }
 .t-title { font-weight: 650; min-width: 0; padding: 0; border: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 4px; }
 .t-scroll { flex: 1; overflow: auto; padding: 10px 12px; overscroll-behavior: contain; overflow-wrap: anywhere; }
 .t-scroll > .task-row { padding: 0 0 8px; }
@@ -122,6 +126,17 @@ select { font: inherit; color: inherit; border: 1px solid var(--line); backgroun
 body.moving, body.moving * { user-select: none; -webkit-user-select: none; }
 body.moving #viewport { cursor: grabbing; }
 #world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+/* What an order puts together, behind its cards. The canvas can be dragged by it. */
+.zone { position: absolute; pointer-events: none; border: 1px solid var(--line); border-radius: 18px; background: color-mix(in srgb, var(--card) 70%, var(--bg)); }
+.zone h3 { position: absolute; left: 20px; right: 20px; top: 0; height: 66px; margin: 0; display: flex; align-items: center; gap: .5em; font-size: clamp(20px, calc(14px / var(--z)), 40px); font-weight: 650; letter-spacing: -.01em; }
+.zone h3 b { min-width: 0; font-weight: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.zone h3 span { color: var(--muted); font-weight: 400; font-size: .8em; font-variant-numeric: tabular-nums; }
+.zone.you { border-color: var(--accent); } .zone.you h3 b { color: var(--accent); }
+.ordered :is(.head, .foot) { cursor: inherit; }
+.ordered .grip { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .ordered .note:not(.editing) { transition: opacity .15s, box-shadow .3s, left .25s, top .25s; }
+}
 #empty { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; text-align: center; color: var(--muted); padding: 24px; }
 #empty[hidden] { display: none; }
 #empty code { font: 12.5px var(--mono); background: var(--card); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
@@ -139,10 +154,21 @@ body.moving #viewport { cursor: grabbing; }
 .note.dim { opacity: .14; }
 .note.away { display: none; }
 .note.flash { box-shadow: 0 0 0 3px var(--accent), var(--shadow); }
-.head { display: flex; align-items: flex-start; gap: 8px; padding: 9px 8px 4px 13px; cursor: grab; user-select: none; -webkit-user-select: none; }
+.head { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 9px 8px 4px 13px; cursor: grab; user-select: none; -webkit-user-select: none; }
 .head h2 { flex: 1; margin: 0; font-size: 14.5px; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
-.head .edit, .head .say { font-size: 12px; padding: 1px 8px; opacity: 0; }
-.note:hover .edit, .edit:focus-visible, .note:hover .say, .say:focus-visible { opacity: 1; }
+/* Over the title, and only while pointed at, so the title has the whole width. */
+.acts { position: absolute; top: 7px; right: 7px; display: flex; gap: 5px; opacity: 0; pointer-events: none; background: color-mix(in srgb, var(--c) 8%, var(--card)); border-radius: 8px; box-shadow: -8px 0 8px color-mix(in srgb, var(--c) 8%, var(--card)); }
+.folder .acts { right: 68px; }
+.note:hover .acts, .acts:focus-within { opacity: 1; pointer-events: auto; }
+.acts button { font-size: 12px; padding: 1px 8px; }
+/* From far away a card is its title and who is on it, in letters that stay readable. */
+.far .note:not(.editing) :is(.body, .foot, .talk, .reply, .grip, .acts), .far .task-row .chip:not(.you, .claimed, .blocked) { display: none; }
+.far .head { flex: none; padding: 14px 16px 8px; }
+.far .head h2 { font-size: min(calc(12.5px / var(--z)), 34px); line-height: 1.18; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.far .note:has(.you, .claimed, .blocked) .head h2 { -webkit-line-clamp: 3; }
+.far .task-row:not(:has(.you, .claimed, .blocked)) { display: none; }
+.far .folder .head .open, .far .task-row:has(.you) .blocked { display: none; }
+.far .task-row { order: -1; padding: 12px 16px 0; font-size: min(calc(10px / var(--z)), 28px); }
 .talk { display: flex; align-items: baseline; gap: 7px; margin: 0 9px 2px; padding: 3px 8px; border-color: transparent; background: color-mix(in srgb, var(--ink) 5%, transparent); font-size: 12px; text-align: left; }
 .talk .k { flex: none; font-weight: 600; }
 .talk .last { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -194,7 +220,44 @@ body.moving #viewport { cursor: grabbing; }
 .md li.section { list-style: none; margin: 9px 0 3px -20px; font-weight: 650; }
 .md li.section:first-child { margin-top: 0; }
 
-.note.editing { min-width: 420px; min-height: 370px; padding: 10px; gap: 7px; z-index: 100000 !important; }
+#overview { position: fixed; inset: 64px 0 0; display: flex; flex-direction: column; gap: 12px; padding: 8px 12px 12px; }
+#overview[hidden] { display: none; }
+.o-folders { display: flex; flex-wrap: wrap; gap: 8px; }
+.o-folder { display: flex; align-items: baseline; gap: 8px; max-width: 100%; padding: 6px 12px; border-left: 4px solid var(--c); text-align: left; }
+.o-folder[data-color=""] { --c: var(--muted); }
+.o-folder b { font-weight: 650; }
+.o-folder span { font-size: 12.5px; color: var(--muted); }
+.o-folder .you, .o-card .you { color: var(--accent); font-weight: 600; }
+.o-about { display: block; width: 100%; max-width: 900px; padding: 0 2px; border: 0; background: none; color: var(--muted); text-align: left; }
+.o-about span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.o-about:hover { color: var(--ink); }
+.o-cols { flex: 1; min-height: 0; display: flex; gap: 12px; overflow-x: auto; }
+.o-col { flex: 1 1 0; min-width: 250px; max-width: 520px; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: color-mix(in srgb, var(--card) 55%, transparent); }
+.o-col[data-group=you] { border-color: var(--accent); }
+.o-col h3 { display: flex; align-items: baseline; gap: 7px; margin: 0; padding: 10px 13px 8px; font-size: 13.5px; font-weight: 650; }
+.o-col h3 span { color: var(--muted); font-weight: 400; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.o-col[data-group=you] h3 { color: var(--accent); }
+.o-col ul { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0 8px 8px; overscroll-behavior: contain; }
+.o-col.empty { flex: 0 1 220px; min-width: 190px; }
+.o-col .none { margin: 0; padding: 4px 13px 12px; color: var(--muted); font-size: 13px; }
+.o-card { margin-bottom: 7px; cursor: pointer; border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 9px; background: var(--card); }
+.o-card[data-color=""] { border-left: 1px solid var(--line); }
+.o-card:hover, .o-card.on { border-color: var(--muted); }
+.o-main { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 8px 11px 3px; border: 0; background: none; text-align: left; }
+.o-main b { font-weight: 600; overflow-wrap: anywhere; }
+.o-main .text { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.o-main b, .o-main .text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.o-col[data-group=you] .text { color: var(--ink); -webkit-line-clamp: 5; }
+.o-foot { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; padding: 0 11px 9px; font-size: 12px; color: var(--muted); }
+.o-foot .meta { margin-right: auto; padding-right: 6px; }
+.o-foot button { padding: 0 7px; border-radius: 99px; font-size: 11.5px; color: var(--muted); background: none; }
+.o-foot button:hover { color: var(--ink); }
+
+#sheet { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+#sheet[hidden] { display: none; }
+#sheet .note { position: static; width: min(680px, 94vw); height: min(620px, 84vh); }
+
+.note.editing { min-width: min(420px, 92vw); min-height: 370px; padding: 10px; gap: 7px; z-index: 100000 !important; }
 .note.editing input, .note.editing textarea { width: 100%; border: 1px solid var(--line); border-radius: 7px; background: var(--card); padding: 5px 8px; }
 .e-title { font-weight: 650; }
 .e-body { flex: 1; min-height: 120px; resize: none; font: 12.5px/1.5 var(--mono); }
@@ -211,17 +274,31 @@ body.moving #viewport { cursor: grabbing; }
   <span id="crumbs"><button id="up" hidden title="Back to the top of the board"></button><span class="sep" hidden>›</span><span id="name"></span></span>
   <span id="count"></span>
   <span id="status"></span>
+  <button id="undo" hidden>Undo</button>
   <button id="you" hidden title="Show the next note waiting on you"></button>
   <input id="q" type="search" placeholder="Filter notes" aria-label="Filter notes">
+  <span class="seg" role="group" aria-label="View">
+    <button data-show="overview" title="What is going on, grouped and with the latest first">Overview</button>
+    <button data-show="canvas" title="Every note laid out, where you put it or in an order">Canvas</button>
+  </span>
   <span class="seg">
-    <button data-panel="open" aria-pressed="false" aria-controls="panel" title="List what is still open, sorted">List</button>
+    <button class="on-canvas" data-panel="open" aria-pressed="false" aria-controls="panel" title="List what is still open, sorted">List</button>
     <button data-panel="done" aria-pressed="false" aria-controls="panel" title="Finished tasks, put away from the canvas">Done<span class="n" id="done-n">0</span></button>
   </span>
-  <button id="fit" title="Show every note">Fit</button>
+  <select id="order" class="on-canvas" aria-label="Order of the canvas" title="How the canvas is laid out. An order never changes your own places.">
+    <option value="">My places</option>
+    <option value="status">By status</option>
+    <option value="label">By label</option>
+    <option value="latest">Latest first</option>
+    <option value="name">A to Z</option>
+  </select>
+  <button id="fit" class="on-canvas" title="Show every note">Fit</button>
+  <button id="tidy" class="on-canvas" title="Lay the notes out in rows again, without holes">Tidy</button>
   <button id="new-folder" title="A folder gathers the notes of one project or theme">New folder</button>
   <button id="new" class="primary">New note</button>
 </header>
 <main id="viewport"><div id="world"></div></main>
+<section id="overview" hidden aria-label="Overview"></section>
 <aside id="panel" hidden aria-label="List of notes">
   <div class="p-head">
     <span class="kinds" role="group" aria-label="Show">
@@ -238,10 +315,10 @@ body.moving #viewport { cursor: grabbing; }
     <button class="x" title="Close the list" aria-label="Close the list">✕</button>
   </div>
   <ul id="rows"></ul>
-  <label class="p-foot"><input type="checkbox" id="show-done"> Keep done tasks on the canvas too</label>
+  <label class="p-foot on-canvas"><input type="checkbox" id="show-done"> Keep done tasks on the canvas too</label>
 </aside>
 <aside id="thread" hidden aria-label="Replies">
-  <div class="p-head"><button class="t-title" title="Show it on the canvas"></button><span class="grow"></span><button class="x" title="Close the replies" aria-label="Close the replies">✕</button></div>
+  <div class="p-head"><button class="t-title" title="Show it on the canvas"></button><span class="grow"></span><button class="t-edit" title="Edit the note">Edit</button><button class="x" title="Close the replies" aria-label="Close the replies">✕</button></div>
   <div class="t-scroll"></div>
   <form class="t-form">
     <div class="t-to" hidden><span></span><button type="button">Cancel</button></div>
@@ -250,6 +327,7 @@ body.moving #viewport { cursor: grabbing; }
   </form>
 </aside>
 <div id="empty" hidden><p></p></div>
+<div id="sheet" hidden></div>
 
 <script>
 const $ = s => document.querySelector(s);
@@ -265,7 +343,7 @@ let moving = null;       // id of the note being dragged or resized
 let loaded = false, zTop = 1, boardName = '';
 let view = {x: 0, y: 0, z: 1};
 let here = '';           // the folder on show, or '' for the top of the board
-let views = {};          // folder -> where the camera was, so each folder keeps its own
+let views = {};          // folder -> where the camera was, so each folder and each order of it keeps its own
 try { views = JSON.parse(localStorage.getItem('views')) || {}; } catch {}
 
 // A folder holds the notes that name it. A note naming a folder that is not
@@ -276,10 +354,36 @@ const titleOf = id => notes.get(id)?.title || id;
 
 // How the person likes the board shown, kept in this browser only.
 // panel: '' closed, 'open' the list of what is still open, 'done' the finished tasks.
-const prefs = {panel: '', sort: 'newest', kind: 'all', showDone: false};
+// view: 'overview' or 'canvas', or '' until the person picks one.
+// order: how the canvas is laid out, or '' for where the notes were put.
+const prefs = {view: '', order: '', panel: '', sort: 'newest', kind: 'all', showDone: false};
 try { Object.assign(prefs, JSON.parse(localStorage.getItem('prefs'))); } catch {}
 if (!['', 'open', 'done'].includes(prefs.panel)) prefs.panel = '';
 const savePrefs = () => { try { localStorage.setItem('prefs', JSON.stringify(prefs)); } catch {} };
+
+// A board this full is easier to take in grouped than spread out.
+const CROWDED = 20;
+let shownView = 'canvas';
+const inOverview = () => shownView === 'overview';
+
+async function setView(v) {
+  if (editor && !(await saveEditor())) return;
+  prefs.view = v;
+  savePrefs();
+  showView(v);
+  if (v === 'canvas' && !restoreView()) fit();
+}
+
+function showView(v) {
+  shownView = document.body.dataset.view = v;
+  for (const b of document.querySelectorAll('[data-show]')) b.setAttribute('aria-pressed', b.dataset.show === v);
+  viewport.hidden = v !== 'canvas';
+  $('#overview').hidden = v !== 'overview';
+  applyFilter();
+}
+
+// Brings a note up in whichever view is on: its thread in the overview, its card on the canvas.
+const show = id => inOverview() ? openThread(id) : centerOn(id);
 
 // ---------- Markdown ----------
 
@@ -376,6 +480,14 @@ function split(body) {
   })};
 }
 
+// The same for a note, worked out once for as long as its text stays the same.
+const parsed = new Map();
+function parts(n) {
+  let p = parsed.get(n.id);
+  if (!p || p.body !== n.body) parsed.set(n.id, p = {body: n.body, ...split(n.body)});
+  return p;
+}
+
 // Puts replies in reading order, each under the one it answers.
 function threaded(replies) {
   const under = new Map([[0, []]]), out = [];
@@ -443,9 +555,9 @@ function setStatus(text, off) {
 }
 
 // A passing message, cleared after a while unless something else has been said since.
-function hint(text) {
+function hint(text, time = 5000) {
   setStatus(text);
-  setTimeout(() => { if ($('#status').textContent === text) setStatus(''); }, 5000);
+  setTimeout(() => { if ($('#status').textContent === text) setStatus(''); }, time);
 }
 
 let loading = null, loadAgain = false;
@@ -480,7 +592,7 @@ function apply(state) {
     if (moving !== n.id) { layout[n.id] = state.layout[n.id]; place(n.id); }
     const changed = !old || shown(old, before) !== shown(n, notes);
     if (editor && editor.id === n.id) {
-      if (n.rev !== editor.rev) el.classList.add('stale');
+      if (n.rev !== editor.rev) editor.el.classList.add('stale');
     } else if (changed) {
       paint(el, n);
       if (loaded) flash(el);
@@ -489,13 +601,18 @@ function apply(state) {
   for (const [id, el] of els) {
     if (seen.has(id)) continue;
     el.remove(); els.delete(id); notes.delete(id); delete layout[id];
-    if (editor && editor.id === id) editor = null;
+    parsed.delete(id);
+    if (editor && editor.id === id) dropEditor();
   }
   const waiting = [...notes.values()].filter(n => n.needsMe).length;
   $('#you').hidden = !waiting;
   $('#you').textContent = waiting === 1 ? '1 needs you' : waiting + ' need you';
   if (!loaded || (here && !isFolder(notes.get(here)))) {
     // The first look, or the folder on show was removed: go where the address says.
+    if (!loaded) {
+      const open = [...notes.values()].filter(n => !isDone(n)).length;
+      showView(prefs.view || (open > CROWDED ? 'overview' : 'canvas'));
+    }
     loaded = true;
     return enter();
   }
@@ -522,7 +639,7 @@ function enter() {
   if (want && !here) history.replaceState(null, '', location.pathname);
   showCrumbs();
   applyFilter();
-  if (!restoreView()) fit();
+  if (!inOverview() && !restoreView()) fit();
 }
 
 function showCrumbs() {
@@ -567,7 +684,7 @@ function putAway(list) {
 // ---------- Notes ----------
 
 function place(id) {
-  const el = els.get(id), r = layout[id];
+  const el = els.get(id), r = placeOf(id);
   if (!el || !r) return;
   el.style.left = r.x + 'px'; el.style.top = r.y + 'px';
   el.style.width = r.w + 'px'; el.style.height = r.h + 'px';
@@ -612,10 +729,10 @@ function paint(el, n) {
   el.dataset.color = n.color || '';
   // Only who a question asks can answer it. One that does not say is anyone's.
   const asks = n.needsMe || (n.state === 'blocked' && !n.asks);
-  const {html, replies} = split(n.body), ask = askingIn(n, replies), last = replies.at(-1);
+  const {html, replies} = parts(n), ask = askingIn(n, replies), last = replies.at(-1);
   const text = html + (ask ? `<div class="ask">${ask.by === n.holder ? '' : `<p><strong>${esc(ask.by)}</strong></p>`}${ask.html}</div>` : '') + wedoList(n);
   el.innerHTML = `
-    <header class="head"><h2>${esc(n.title || n.id)}</h2><button class="say" title="Reply under this note">Reply</button><button class="edit">Edit</button>${folder ? '<button class="open" title="Open the folder (or double-click it)">Open</button>' : ''}</header>
+    <header class="head"><h2>${esc(n.title || n.id)}</h2>${folder ? '<button class="open" title="Open the folder (or double-click it)">Open</button>' : ''}<span class="acts"><button class="say" title="Reply under this note">Reply</button><button class="edit">Edit</button></span></header>
     ${folder ? holdsRow(n) : taskRow(n)}
     <div class="body md">${text || `<p class="none">${folder ? 'Edit it to say what this folder is for' : 'Empty note'}</p>`}</div>
     ${asks ? `<form class="reply"><input aria-label="Reply" placeholder="${confirming(n) ? 'Not yet? Say what is missing' : n.state === 'blocked' ? 'Answer to unblock' : 'Reply'}"><button>Send</button>${confirming(n) ? '<button type="button" class="primary completed" title="Mark the task as completed">Completed</button>' : ''}</form>` : ''}
@@ -644,7 +761,8 @@ let answering = 0;        // the reply being answered, or 0 for the note itself
 let threadShown = '';
 const drafts = new Map(); // note -> what was being typed under it
 
-function openThread(id) {
+// It opens on what waits on the person, else on the newest reply if that was asked for, else at the top.
+function openThread(id, newest) {
   const box = $('.t-form textarea');
   if (thread) drafts.set(thread, box.value);
   thread = id;
@@ -653,9 +771,10 @@ function openThread(id) {
   box.value = drafts.get(id) || '';
   renderThread();
   renderList();
+  renderOverview();
   if (!id) return;
-  const at = $('#thread .said.asks') || $('#thread .said:last-child');
-  if (at) at.scrollIntoView({block: 'nearest'});
+  const at = $('#thread .said.asks') || (newest && $('#thread .said:last-child'));
+  if (at) at.scrollIntoView({block: 'nearest'}); else $('.t-scroll').scrollTop = 0;
   box.focus();
 }
 
@@ -664,7 +783,7 @@ function renderThread() {
   $('#thread').hidden = !n;
   if (!n) { thread = ''; return; }
   $('#thread').dataset.id = thread;
-  const {html, replies} = split(n.body), to = replies.find(r => r.n === answering);
+  const {html, replies} = parts(n), to = replies.find(r => r.n === answering);
   if (!to) answering = 0;
   $('.t-title').textContent = n.title || n.id;
   const out = `${isFolder(n) ? '' : taskRow(n)}<div class="t-note md">${html}</div>${threadHTML(n, replies, answering) || '<p class="t-none">No replies yet.</p>'}`;
@@ -718,7 +837,7 @@ function showNextWaiting() {
   const ids = [...notes.values()].filter(n => n.needsMe).map(n => n.id).sort();
   if (!ids.length) return;
   lastShown = ids[(ids.indexOf(lastShown) + 1) % ids.length];
-  centerOn(lastShown);
+  show(lastShown);
 }
 
 // How much of the canvas's right side the list covers.
@@ -731,8 +850,10 @@ const covered = () => {
 // opening the folder it is in first.
 async function centerOn(id) {
   const n = notes.get(id);
+  if (inOverview()) await setView('canvas');
   if (n && homeOf(n) !== here) await go(homeOf(n));
-  const r = layout[id], el = els.get(id);
+  if (ordered && !ordered[id] && query()) { $('#q').value = ''; applyFilter(); } // the filter had put it away
+  const r = placeOf(id), el = els.get(id);
   if (!r || !el || !n || homeOf(n) !== here) return;
   view.x = (viewport.clientWidth - covered()) / 2 - (r.x + r.w / 2) * view.z;
   view.y = (viewport.clientHeight + 52) / 2 - (r.y + r.h / 2) * view.z;
@@ -767,12 +888,32 @@ function showEditor(el, n) {
     </div>`;
 }
 
+// Over the overview, which has no card to edit in, a note opens on a sheet of its own.
+function newSheet(kind) {
+  const el = document.createElement('article');
+  el.className = 'note' + (kind ? ' folder' : '');
+  $('#sheet').replaceChildren(el);
+  $('#sheet').hidden = false;
+  return el;
+}
+
+// Forgets the open editor, without saving or painting anything.
+function dropEditor() {
+  if (editor?.sheet) {
+    $('#sheet').replaceChildren();
+    $('#sheet').hidden = true;
+  } else if (editor?.id === null) editor.el.remove();
+  editor = null;
+}
+
 async function openEditor(id) {
   if (editor && editor.id === id) return;
   if (editor && !(await saveEditor())) return;
-  const n = notes.get(id), el = els.get(id);
-  if (!n || !el) return;
-  editor = {id, el, rev: n.rev, color: n.color || ''};
+  const n = notes.get(id), sheet = inOverview();
+  if (!n || !els.has(id)) return;
+  const el = sheet ? newSheet(n.kind) : els.get(id);
+  editor = {id, el, sheet, rev: n.rev, color: n.color || ''};
+  el.dataset.color = editor.color;
   showEditor(el, n);
   el.querySelector('.e-body').focus();
 }
@@ -781,20 +922,26 @@ async function openEditor(id) {
 // It goes in the folder on show; kind 'folder' makes a folder instead.
 async function draftNote(x, y, kind = '') {
   if (editor && !(await saveEditor())) return;
-  const el = document.createElement('article');
-  el.className = 'note' + (kind ? ' folder' : '');
-  Object.assign(el.style, {left: x + 'px', top: y + 'px', width: '340px', height: '300px'});
-  world.append(el);
-  editor = {id: null, el, color: '', kind, x: Math.round(x), y: Math.round(y)};
+  if (inOverview()) {
+    editor = {id: null, el: newSheet(kind), sheet: true, color: '', kind};
+  } else {
+    const el = document.createElement('article');
+    el.className = 'note' + (kind ? ' folder' : '');
+    Object.assign(el.style, {left: x + 'px', top: y + 'px', width: '340px', height: '300px'});
+    world.append(el);
+    editor = {id: null, el, color: '', kind, x: Math.round(x), y: Math.round(y)};
+  }
+  const el = editor.el;
   showEditor(el, {title: '', body: '', labels: [], wedo: '', kind, folder: here});
   el.querySelector('.e-title').focus();
 }
 
 function closeEditor() {
-  const {id, el} = editor;
-  editor = null;
-  if (id === null) el.remove(); else paint(el, notes.get(id));
+  const {id} = editor;
+  dropEditor();
+  if (id !== null) paint(els.get(id), notes.get(id));
   applyFilter();
+  renderThread();
 }
 
 // Returns false when the note stays open, so the caller does not move on.
@@ -814,9 +961,11 @@ async function saveEditor(overwrite) {
     if (id === null) {
       const folder = kind ? '' : where ? where.value : here;
       // Placed where it was drawn, unless it is going to another folder's canvas.
-      await api('POST', '/api/notes', {...body, kind, folder, ...(folder === here ? {x, y} : {})});
+      // An order finds it a place, so where it was drawn means nothing there.
+      const made = await api('POST', '/api/notes', {...body, kind, folder, ...(folder === here && !ordered ? {x, y} : {})});
       closeEditor();
       await load();
+      if (ordered && !inOverview() && folder === here) centerOn(made.id);
       if (folder !== here) hint(`"${body.title || 'Untitled'}" is in ${titleOf(folder) || 'the top of the board'}.`);
     } else {
       if (!overwrite) body.rev = rev;
@@ -842,7 +991,7 @@ async function deleteNote(id) {
   if (!confirm(isFolder(n) ? `Delete the folder "${n.title || id}"? Only an empty folder can go.` : `Delete "${n.title || id}"? This removes the file.`)) return;
   try {
     await api('DELETE', notePath(id));
-    editor = null;
+    dropEditor();
     await load();
   } catch (err) { report(err); }
 }
@@ -880,9 +1029,10 @@ const onCanvas = id => {
 function applyFilter() {
   const q = query();
   let shown = 0;
+  if (!inOverview()) arrange(q);
   for (const [id, el] of els) {
-    const away = !onCanvas(id);
-    el.classList.toggle('dim', !matches(notes.get(id), q));
+    const away = !onCanvas(id) || (!!ordered && !ordered[id]);
+    el.classList.toggle('dim', !ordered && !matches(notes.get(id), q));
     el.classList.toggle('away', away);
     if (!away) shown++;
   }
@@ -892,7 +1042,201 @@ function applyFilter() {
     ? 'Everything here is done. The finished tasks are under <b>Done</b>.'
     : here ? 'Nothing in this folder yet. Double-click anywhere to add a note to it.'
     : 'No notes yet. Double-click anywhere to add one.<br>Agents add them with <code>fusen add</code> or by writing files in <code>.fusen/notes/</code>.';
+  if (inOverview()) $('#empty').hidden = true;
   renderList();
+  renderOverview();
+}
+
+// ---------- Order ----------
+
+// An order lays the canvas out by itself, in groups with a heading over each. It is
+// only a way to look: the places the notes were put in stay as they are, for
+// everyone, and come back with "My places". A note that changes finds its new
+// group by itself, and a filter closes the rows up around what matches.
+let ordered = null; // id -> {x, y, w, h} while an order is on
+let zones = [];     // the groups of the order: {name, kind, list, x, y, w, h}
+const placeOf = id => ordered?.[id] || layout[id];
+
+const byName = (a, b) => titleOf(a.id).localeCompare(titleOf(b.id), undefined, {numeric: true}) || a.id.localeCompare(b.id);
+const byLatest = (a, b) => ms(b.updated) - ms(a.updated) || a.id.localeCompare(b.id);
+
+const ORDERS = {
+  status: list => [...GROUPS, {id: 'done', name: 'Done', has: isDone}]
+    .map(g => ({name: g.name, kind: g.id, list: list.filter(n => GROUPS.find(o => o.has(n)) === g || (g.id === 'done' && isDone(n) && !n.needsMe)).sort(byLatest)})),
+  label: byLabel,
+  latest: list => {
+    const groups = new Map();
+    for (const n of list.sort(byLatest)) {
+      const name = dayOf(ms(n.updated));
+      groups.set(name, [...(groups.get(name) || []), n]);
+    }
+    return [...groups].map(([name, list]) => ({name, list}));
+  },
+  name: list => [{name: 'A to Z', list: list.sort(byName)}],
+};
+
+// Each note goes under one label: the one it shares with the most others. What
+// shares none is left together at the end.
+function byLabel(list) {
+  const groups = [];
+  let rest = list.sort(byName);
+  for (;;) {
+    const many = new Map();
+    for (const n of rest) for (const l of new Set(n.labels)) many.set(l, (many.get(l) || 0) + 1);
+    const [label, times] = [...many].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] || ['', 0];
+    if (times < 2) break;
+    groups.push({name: label, list: rest.filter(n => n.labels.includes(label))});
+    rest = rest.filter(n => !n.labels.includes(label));
+  }
+  return [...groups, {name: groups.length ? 'Everything else' : 'No labels in common', list: rest}];
+}
+
+function dayOf(t) {
+  const midnight = new Date().setHours(0, 0, 0, 0), day = 864e5;
+  if (t >= midnight) return 'Today';
+  if (t >= midnight - day) return 'Yesterday';
+  if (t >= midnight - 6 * day) return 'The last 7 days';
+  return new Date(t).toLocaleDateString([], {month: 'long', year: 'numeric'});
+}
+
+const CARD_W = 300, CARD_H = 220, GAP = 24, PAD = 20, ZONE_TOP = 66, BETWEEN = 36;
+
+// Stands groups side by side in rows, each up to so many cards tall and the
+// whole so many cards wide. Returns the size it comes to.
+function stand(zones, tall, wide) {
+  let x = 0, y = 0, h = 0, w = 0, row = [];
+  const endRow = () => { for (const z of row) z.h = h; row = []; };
+  for (const z of zones) {
+    z.across = Math.min(Math.ceil(z.list.length / tall), wide);
+    z.w = z.across * (CARD_W + GAP) - GAP + 2 * PAD;
+    if (x && x + z.w > wide * (CARD_W + GAP) - GAP + 2 * PAD) { endRow(); x = 0; y += h + BETWEEN; h = 0; }
+    z.x = x; z.y = y; row.push(z);
+    h = Math.max(h, ZONE_TOP + Math.ceil(z.list.length / z.across) * (CARD_H + GAP) - GAP + PAD);
+    x += z.w + BETWEEN; w = Math.max(w, z.x + z.w);
+  }
+  endRow();
+  return {w, h: y + h};
+}
+
+// Picks the shape that shows the cards largest on a wide screen. The one before
+// stays until another is clearly better, so a new note does not move everything.
+let shape = {};
+function pack(zones, key) {
+  const size = (tall, wide) => { const s = stand(zones, tall, wide); return Math.min(1.75 / s.w, 1 / s.h); };
+  let best = shape.key === key ? {...shape, size: size(shape.tall, shape.wide) * 1.2} : {size: 0};
+  for (let tall = 1; tall <= 10; tall++) for (let wide = 3; wide <= 16; wide++) {
+    const s = size(tall, wide);
+    if (s > best.size) best = {key, tall, wide, size: s};
+  }
+  shape = best;
+  stand(zones, best.tall, best.wide);
+}
+
+function arrange(q) {
+  // Nothing moves away under a note being written.
+  if (ordered && editor && !editor.sheet) return;
+  const order = ORDERS[prefs.order];
+  document.body.classList.toggle('ordered-board', !!order);
+  world.classList.toggle('ordered', !!order);
+  ordered = order ? {} : null;
+  zones = [];
+  if (order) {
+    const list = [...notes.values()].filter(n => onCanvas(n.id) && matches(n, q));
+    zones = [{name: 'Folders', list: list.filter(isFolder).sort(byName)}, ...order(list.filter(n => !isFolder(n)))].filter(z => z.list.length);
+    pack(zones, viewKey() + ' ' + q);
+    for (const z of zones) z.list.forEach((n, i) => {
+      ordered[n.id] = {x: z.x + PAD + i % z.across * (CARD_W + GAP), y: z.y + ZONE_TOP + Math.floor(i / z.across) * (CARD_H + GAP), w: CARD_W, h: CARD_H};
+    });
+  }
+  for (const el of world.querySelectorAll('.zone')) el.remove();
+  world.insertAdjacentHTML('afterbegin', zones.map(z => `<section class="zone ${z.kind || ''}" style="left:${z.x}px;top:${z.y}px;width:${z.w}px;height:${z.h}px"><h3><b>${esc(z.name)}</b><span>${z.list.length}</span></h3></section>`).join(''));
+  for (const id of els.keys()) place(id);
+}
+
+async function setOrder(order) {
+  if (editor && !(await saveEditor())) { $('#order').value = prefs.order; return; }
+  prefs.order = order;
+  savePrefs();
+  applyFilter();
+  fit();
+}
+
+// ---------- Overview ----------
+
+// What is going on, in columns that stay in place however much each holds. What
+// waits on the person and what is being worked on comes from every folder;
+// the rest is what the folder on show, or the top of the board, holds itself.
+const GROUPS = [
+  {id: 'you', name: 'Needs you', wide: true, has: n => n.needsMe},
+  {id: 'doing', name: 'In progress', wide: true, has: n => n.state === 'claimed' || n.state === 'blocked', none: 'Nothing in progress.'},
+  {id: 'next', name: 'Up next', has: n => n.state === 'ready' || n.state === 'waiting', none: 'No tasks to take.'},
+  {id: 'notes', name: 'Notes', has: n => !n.state && !isFolder(n), none: 'No notes.'},
+];
+
+// The start of a note as plain text, for a card that only has room for that. A
+// checklist is left to the count of what is ticked, unless it is all there is.
+function excerpt(text) {
+  const lines = text.split('\n').filter(l => l.trim() && !/^\s*(#{1,6}\s|```|---+\s*$)/.test(l));
+  const prose = lines.filter(l => !TASK.test(l.match(ITEM)?.[3] || ''));
+  return (prose.length ? prose : lines).slice(0, 4).map((l, i) => {
+    const item = l.match(ITEM), said = item ? item[3].replace(TASK, '$2') : l.trim();
+    return (i ? item ? ' · ' : ' ' : '') + said;
+  }).join('').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*`]/g, '').slice(0, 500);
+}
+
+function overviewCard(n) {
+  const {html, text, replies} = parts(n), meta = [], ask = askingIn(n, replies);
+  const boxes = (html.match(/ data-task="/g) || []).length, ticked = (html.match(/<li class="task done"/g) || []).length;
+  const until = n.until ? new Date(n.until).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'}) : '';
+  if (n.needsMe) meta.push(`<span class="you">${confirming(n) ? 'asks if it is completed' : 'asks you'}</span>`);
+  else if (n.state === 'claimed') meta.push(`until ${until}`);
+  else if (n.state === 'blocked') meta.push(confirming(n) ? 'asks if it is completed' : 'asks ' + esc((n.asks || ['someone']).join(', ')));
+  else if (n.state === 'waiting') meta.push(esc(waitingOn(n)));
+  if (n.holder && n.state !== 'ready' && n.state !== 'waiting') meta.unshift(esc(n.holder));
+  else if (n.for) meta.push('for ' + esc(n.for));
+  if (homeOf(n) !== here) meta.push('in ' + esc(homeOf(n) ? titleOf(homeOf(n)) : boardName));
+  if (boxes) meta.push(`${ticked} of ${boxes} ticked`);
+  if (replies.length) meta.push(count(replies.length, 'reply', 'replies'));
+  meta.push(esc(ago(n.updated)));
+  const said = excerpt(n.needsMe && ask ? ask.text : text), labels = n.labels.slice(0, 3);
+  return `<li class="o-card${n.id === thread ? ' on' : ''}" data-id="${esc(n.id)}" data-color="${esc(n.color || '')}">
+    <button class="o-main"><b>${esc(n.title || n.id)}</b>${said ? `<span class="text">${esc(said)}</span>` : ''}</button>
+    <div class="o-foot"><span class="meta">${meta.join(' · ')}</span>${labels.map(l => `<button data-label="${esc(l)}" title="Show only what matches ${esc(l)}">${esc(l)}</button>`).join('')}</div>
+  </li>`;
+}
+
+function overviewFolder(f) {
+  const inside = [...notes.values()].filter(n => homeOf(n) === f.id && !isDone(n)), h = f.holds || {};
+  const doing = inside.filter(GROUPS[1].has).length, tasks = inside.filter(GROUPS[2].has).length, you = h.needsMe || 0;
+  const what = [doing && doing + ' in progress', tasks && tasks + ' up next', h.notes && count(h.notes, 'note', 'notes')].filter(Boolean).join(', ');
+  return `<button class="o-folder" data-folder="${esc(f.id)}" data-color="${esc(f.color || '')}"><b>${esc(f.title || f.id)}</b>${you ? `<span class="you">${you === 1 ? '1 needs you' : you + ' need you'}</span>` : ''}<span>${what || (h.done ? 'all done' : 'empty')}</span></button>`;
+}
+
+let overviewHTML = '';
+function renderOverview() {
+  if (!inOverview()) return;
+  const box = $('#overview'), q = query();
+  box.style.paddingRight = covered() ? covered() + 12 + 'px' : '';
+  // From the top a filter looks in every folder, as it does on the canvas.
+  const near = n => homeOf(n) === here || (!here && !!q);
+  const open = [...notes.values()].filter(n => !isDone(n) || n.needsMe).filter(n => matches(n, q) && (!here || homeOf(n) === here));
+  open.sort((a, b) => ms(b.updated) - ms(a.updated) || a.id.localeCompare(b.id));
+  const groups = GROUPS.map(g => ({...g, list: []}));
+  for (const n of open) {
+    const g = groups.find(g => g.has(n));
+    if (g && (g.wide || near(n))) g.list.push(n);
+  }
+  const folders = here ? [] : open.filter(isFolder).sort((a, b) => titleOf(a.id).localeCompare(titleOf(b.id)));
+  const about = here && excerpt(parts(notes.get(here)).text);
+  const html = (folders.length ? `<div class="o-folders">${folders.map(overviewFolder).join('')}</div>` : '')
+    + (about ? `<button class="o-about" title="Read all about this folder"><span>${esc(about)}</span></button>` : '')
+    + `<div class="o-cols">${groups.filter(g => g.list.length || g.none).map(g => `<section class="o-col${g.list.length ? '' : ' empty'}" data-group="${g.id}"><h3>${g.name}<span>${g.list.length}</span></h3>
+      ${g.list.length ? `<ul>${g.list.map(overviewCard).join('')}</ul>` : `<p class="none">${q ? 'Nothing here matches the filter.' : g.none}</p>`}</section>`).join('')}</div>`;
+  if (html === overviewHTML) return;
+  const at = {};
+  for (const c of box.querySelectorAll('.o-col')) at[c.dataset.group] = c.querySelector('ul')?.scrollTop || 0;
+  box.innerHTML = overviewHTML = html;
+  for (const c of box.querySelectorAll('.o-col')) if (at[c.dataset.group]) c.querySelector('ul')?.scrollTo(0, at[c.dataset.group]);
 }
 
 // ---------- List ----------
@@ -929,7 +1273,7 @@ function openRow(n) {
     waiting: waitingOn(n),
   }[n.state] || n.state));
   if (n.labels.length) bits.push(esc(n.labels.join(', ')));
-  const said = split(n.body).replies.length;
+  const said = parts(n).replies.length;
   if (said) bits.push(count(said, 'reply', 'replies'));
   bits.push(esc(when));
   return `<li class="row" data-id="${esc(n.id)}" data-color="${esc(n.color || '')}">
@@ -939,7 +1283,7 @@ function openRow(n) {
 }
 
 function doneRow(n) {
-  const open = expanded.has(n.id), {html, replies} = split(n.body);
+  const open = expanded.has(n.id), {html, replies} = parts(n);
   const result = (replies.find(r => r.n === n.result) || replies.at(-1))?.text;
   const meta = `<span class="${esc(n.state)}">${esc(n.state)}</span>${n.by ? ' by ' + esc(n.by) : ''} · ${esc(ago(new Date(finishedAt(n))))}${whereText(n) ? ' · ' + whereText(n) : ''}`;
   // Checkboxes here are only for reading: ticking happens on the card.
@@ -954,7 +1298,8 @@ function doneRow(n) {
 let listHTML = '';
 // The list covers the folder on show, or, from the top, the whole board.
 function renderList() {
-  const all = [...notes.values()].filter(n => !here || homeOf(n) === here), done = all.filter(isDone), panel = prefs.panel;
+  const all = [...notes.values()].filter(n => !here || homeOf(n) === here), done = all.filter(isDone);
+  const panel = inOverview() && prefs.panel === 'open' ? '' : prefs.panel; // the overview lists what is open itself
   $('#done-n').textContent = done.length;
   for (const b of document.querySelectorAll('[data-panel]')) b.setAttribute('aria-pressed', b.dataset.panel === panel);
   $('#panel').hidden = !panel || !!thread; // the replies of a note take the list's place
@@ -983,6 +1328,7 @@ function setPanel(panel) {
   prefs.panel = panel;
   savePrefs();
   renderList();
+  renderOverview();
 }
 
 async function reopen(id) {
@@ -991,45 +1337,83 @@ async function reopen(id) {
     await api('PUT', notePath(id), {task: 'ready'});
     expanded.delete(id);
     await load();
-    if (!prefs.showDone) hint(`"${notes.get(id)?.title || id}" is back on the canvas.`);
-    centerOn(id);
+    if (!prefs.showDone) hint(`"${notes.get(id)?.title || id}" is a ready task again.`);
+    if (!inOverview()) centerOn(id);
   } catch (err) { report(err); }
 }
 
 // ---------- Canvas ----------
 
+const NEAREST = 2, FARTHEST = .08; // how much the canvas zooms
+const FAR = .6;                    // below this a card's text is too small to read, so only its title shows
+
+const viewKey = () => prefs.order ? here + ' by ' + prefs.order : here;
+
 function applyView() {
   world.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
+  world.style.setProperty('--z', view.z);
+  world.classList.toggle('far', view.z < FAR);
   viewport.style.backgroundPosition = `${view.x}px ${view.y}px`;
   viewport.style.backgroundSize = `${24 * view.z}px ${24 * view.z}px`;
-  views[here] = view;
+  views[viewKey()] = view;
   try { localStorage.setItem('views', JSON.stringify(views)); } catch {}
 }
 
 // Puts the camera back where it was in the folder on show, if it has been there.
 function restoreView() {
-  const v = views[here];
+  const v = views[viewKey()];
   if (!v || ![v.x, v.y, v.z].every(Number.isFinite)) return false;
-  view = {x: v.x, y: v.y, z: clamp(v.z, .2, 2)};
+  view = {x: v.x, y: v.y, z: clamp(v.z, FARTHEST, NEAREST)};
   applyView();
   return true;
 }
 
 function fit() {
-  const rs = Object.keys(layout).filter(id => els.has(id) && onCanvas(id)).map(id => layout[id]);
+  // Hidden, the canvas has no size to fit to: that is done when it shows again.
+  if (inOverview()) { delete views[viewKey()]; return; }
+  const rs = ordered ? zones : Object.keys(layout).filter(id => els.has(id) && onCanvas(id)).map(id => layout[id]);
   const vw = viewport.clientWidth - covered(), vh = viewport.clientHeight, top = 64;
   if (!rs.length) { view = {x: 0, y: 0, z: 1}; return applyView(); }
   const x0 = Math.min(...rs.map(r => r.x)), y0 = Math.min(...rs.map(r => r.y));
   const x1 = Math.max(...rs.map(r => r.x + r.w)), y1 = Math.max(...rs.map(r => r.y + r.h));
-  const z = clamp(Math.min((vw - 80) / (x1 - x0), (vh - top - 60) / (y1 - y0)), .2, 1);
+  const z = clamp(Math.min((vw - 80) / (x1 - x0), (vh - top - 60) / (y1 - y0)), FARTHEST, 1);
   view = {z, x: (vw - (x1 - x0) * z) / 2 - x0 * z, y: top + (vh - top - (y1 - y0) * z) / 2 - y0 * z};
   applyView();
 }
 
 function zoomAt(cx, cy, factor) {
-  const z = clamp(view.z * factor, .2, 2), k = z / view.z;
+  const z = clamp(view.z * factor, FARTHEST, NEAREST), k = z / view.z;
   view = {z, x: cx - (cx - view.x) * k, y: cy - (cy - view.y) * k};
   applyView();
+}
+
+// Lays the canvas on show out in rows again. For a while Undo puts every note
+// back where it was before the first of the tidies it is offered for.
+let untidy = null, undoTimer = 0;
+async function tidy() {
+  try {
+    const was = await api('POST', '/api/tidy', {folder: here});
+    untidy = {...was, ...untidy};
+    await load();
+    fit();
+    hint('Tidied.', 15000);
+    $('#undo').hidden = false;
+    clearTimeout(undoTimer);
+    undoTimer = setTimeout(() => { $('#undo').hidden = true; untidy = null; }, 15000);
+  } catch (err) { report(err); }
+}
+
+async function undoTidy() {
+  const was = untidy;
+  clearTimeout(undoTimer);
+  $('#undo').hidden = true;
+  untidy = null;
+  setStatus('');
+  try {
+    await api('PUT', '/api/layout', was);
+    await load();
+    fit();
+  } catch (err) { report(err); }
 }
 
 const toWorld = (cx, cy) => ({x: (cx - view.x) / view.z, y: (cy - view.y) / view.z});
@@ -1043,7 +1427,7 @@ function track(e, onMove, onEnd) {
     if (!moved && Math.hypot(dx, dy) < 3) return;
     moved = true;
     document.body.classList.add('moving');
-    onMove(dx, dy);
+    onMove(dx, dy, ev);
   };
   const up = () => {
     removeEventListener('pointermove', move);
@@ -1057,10 +1441,39 @@ function track(e, onMove, onEnd) {
   addEventListener('pointercancel', up);
 }
 
+// Pulls a moved or resized card into line with a card near it: edge to edge, or
+// the usual gap away. Returns how far to go, or 0 when nothing is close enough.
+function pull(edges, lines) {
+  let best = 0, near = 8 / view.z;
+  for (const e of edges) for (const l of lines) if (Math.abs(l - e) < near) { best = l - e; near = Math.abs(best); }
+  return best;
+}
+
+function lineUp(id, r, resize) {
+  const gap = 24, reach = 400;
+  const by = Object.keys(layout).filter(o => o !== id && els.has(o) && onCanvas(o)).map(o => layout[o])
+    .filter(o => o.x < r.x + r.w + reach && o.x + o.w > r.x - reach && o.y < r.y + r.h + reach && o.y + o.h > r.y - reach);
+  const dx = pull(resize ? [r.x + r.w] : [r.x, r.x + r.w], by.flatMap(o => [o.x + o.w, ...(resize ? [] : [o.x])]))
+    || (resize ? 0 : pull([r.x], by.map(o => o.x + o.w + gap)) || pull([r.x + r.w], by.map(o => o.x - gap)));
+  const dy = pull(resize ? [r.y + r.h] : [r.y, r.y + r.h], by.flatMap(o => [o.y + o.h, ...(resize ? [] : [o.y])]))
+    || (resize ? 0 : pull([r.y], by.map(o => o.y + o.h + gap)) || pull([r.y + r.h], by.map(o => o.y - gap)));
+  return resize ? {...r, w: Math.max(180, r.w + dx), h: Math.max(110, r.h + dy)} : {...r, x: r.x + dx, y: r.y + dy};
+}
+
+let toldOrder = false;
 viewport.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
-  if (e.target === viewport) {
+  const handle = e.target.closest('.head, .foot') && !e.target.closest('button, .editing');
+  // In an order a card keeps its place, so dragging one moves the canvas too.
+  if (e.target === viewport || (ordered && handle)) {
     const start = {...view};
+    if (e.target !== viewport && !toldOrder) {
+      return track(e, (dx, dy) => { view.x = start.x + dx; view.y = start.y + dy; applyView(); }, moved => {
+        if (!moved) return;
+        toldOrder = true;
+        hint('Cards keep their place in an order. Choose "My places" to move them.', 8000);
+      });
+    }
     track(e, (dx, dy) => { view.x = start.x + dx; view.y = start.y + dy; applyView(); });
     return;
   }
@@ -1071,11 +1484,12 @@ viewport.addEventListener('pointerdown', e => {
   if (!resize && (!e.target.closest('.head, .foot') || e.target.closest('button'))) return;
   const id = el.dataset.id, start = {...layout[id]};
   moving = id;
-  track(e, (dx, dy) => {
+  track(e, (dx, dy, ev) => {
     dx /= view.z; dy /= view.z;
-    layout[id] = resize
+    const r = resize
       ? {...start, w: Math.max(180, start.w + dx), h: Math.max(110, start.h + dy)}
       : {...start, x: start.x + dx, y: start.y + dy};
+    layout[id] = ev.altKey ? r : lineUp(id, r, resize); // Option or Alt moves it freely
     place(id);
   }, moved => {
     moving = null;
@@ -1112,12 +1526,12 @@ viewport.addEventListener('dblclick', e => {
   if (isFolder(notes.get(el.dataset.id))) go(el.dataset.id); else openEditor(el.dataset.id);
 });
 
-world.addEventListener('click', e => {
+for (const place of [world, $('#sheet')]) place.addEventListener('click', e => {
   const el = e.target.closest('.note');
   if (!el) return;
   if (e.target.closest('.edit')) return openEditor(el.dataset.id);
   if (e.target.closest('.open')) return go(el.dataset.id);
-  if (e.target.closest('.talk, .say')) return openThread(el.dataset.id);
+  if (e.target.closest('.talk, .say')) return openThread(el.dataset.id, true);
   if (e.target.closest('.completed')) return complete(el.dataset.id);
   if (!editor || editor.el !== el) return;
   const sw = e.target.closest('.sw');
@@ -1146,6 +1560,7 @@ $('#thread').addEventListener('click', e => {
   if (e.target.closest('.t-to button')) return answerTo(0);
   if (e.target.closest('.completed')) return complete(thread);
   if (e.target.closest('.t-title')) return centerOn(thread);
+  if (e.target.closest('.t-edit')) return openEditor(thread);
   if (e.target.closest('.x')) openThread('');
 });
 $('#thread').addEventListener('change', e => { if (e.target.matches('input[data-task]')) onTask(e.target); });
@@ -1167,7 +1582,7 @@ addEventListener('keydown', e => {
   else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) saveEditor();
 });
 
-$('#q').addEventListener('input', applyFilter);
+$('#q').addEventListener('input', () => { applyFilter(); if (ordered && !inOverview()) fit(); });
 for (const b of document.querySelectorAll('[data-panel]')) {
   b.addEventListener('click', () => setPanel(prefs.panel === b.dataset.panel ? '' : b.dataset.panel));
 }
@@ -1183,7 +1598,7 @@ $('#rows').addEventListener('click', e => {
   if (!row) return;
   const id = row.dataset.id;
   if (e.target.closest('.reopen')) return reopen(id);
-  if (e.target.closest('.talk')) return openThread(id);
+  if (e.target.closest('.talk')) return openThread(id, true);
   if (!e.target.closest('.row-main')) return;
   if (prefs.panel !== 'done') {
     if (innerWidth <= 640) setPanel(''); // on a phone the list covers the canvas
@@ -1191,9 +1606,26 @@ $('#rows').addEventListener('click', e => {
   }
   if (!expanded.delete(id)) expanded.add(id);
   renderList();
-  if (prefs.showDone) centerOn(id);
+  if (prefs.showDone && !inOverview()) centerOn(id);
 });
 $('#fit').addEventListener('click', fit);
+if (!ORDERS[prefs.order]) prefs.order = '';
+$('#order').value = prefs.order;
+$('#order').addEventListener('change', e => setOrder(e.target.value));
+$('#tidy').addEventListener('click', tidy);
+$('#undo').addEventListener('click', undoTidy);
+for (const b of document.querySelectorAll('[data-show]')) b.addEventListener('click', () => setView(b.dataset.show));
+$('#overview').addEventListener('click', e => {
+  const at = s => e.target.closest(s);
+  if (at('[data-label]')) {
+    const l = at('[data-label]').dataset.label;
+    $('#q').value = query() === l.toLowerCase() ? '' : l; // a second click takes it off again
+    return applyFilter();
+  }
+  if (at('.o-card')) return openThread(at('.o-card').dataset.id === thread ? '' : at('.o-card').dataset.id);
+  if (at('.o-folder')) return go(at('.o-folder').dataset.folder);
+  if (at('.o-about')) openThread(here);
+});
 $('#you').addEventListener('click', showNextWaiting);
 $('#new').addEventListener('click', () => {
   const p = toWorld(viewport.clientWidth / 2, viewport.clientHeight / 2);

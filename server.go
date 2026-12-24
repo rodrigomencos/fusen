@@ -63,6 +63,8 @@ func serve(store Store, ln net.Listener) error {
 	mux.HandleFunc("PUT /api/notes/{id}", s.updateNote)
 	mux.HandleFunc("DELETE /api/notes/{id}", s.deleteNote)
 	mux.HandleFunc("PUT /api/layout/{id}", s.moveNote)
+	mux.HandleFunc("PUT /api/layout", s.moveNotes)
+	mux.HandleFunc("POST /api/tidy", s.tidyNotes)
 	mux.HandleFunc("POST /api/notes/{id}/wedo", s.tickItem)
 	mux.HandleFunc("POST /api/notes/{id}/reply", s.replyNote)
 	return http.Serve(ln, s.guard(mux))
@@ -300,6 +302,51 @@ func (s *server) moveNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// moveNotes puts several notes back where they were, which undoes a tidy.
+func (s *server) moveNotes(w http.ResponseWriter, r *http.Request) {
+	var places map[string]Rect
+	if err := json.NewDecoder(r.Body).Decode(&places); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	layout, err := s.store.Layout()
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	for id, rect := range places {
+		if _, ok := layout[id]; ok {
+			layout[id] = rect
+		}
+	}
+	if err := s.store.SaveLayout(layout); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// tidyNotes lays a canvas out in rows again, and answers with where its notes were.
+func (s *server) tidyNotes(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Folder string `json:"folder"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	was, err := s.store.tidy(in.Folder)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, http.StatusOK, was)
 }
 
 // tickItem checks or unchecks one item of the wedo list a note shows.

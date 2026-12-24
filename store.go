@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -531,18 +532,27 @@ func slug(title string) string {
 
 // slot finds n a free place on its canvas, among the notes in the same folder.
 func slot(layout map[string]Rect, notes []Note, n Note) Rect {
-	folders, near := folderIDs(notes), map[string]Rect{}
+	folders, near, open := folderIDs(notes), map[string]Rect{}, 1
 	for _, o := range notes {
 		if r, ok := layout[o.ID]; ok && o.ID != n.ID && home(o, folders) == home(n, folders) {
 			near[o.ID] = r
+			if !o.finished() {
+				open++
+			}
 		}
 	}
-	return freeSlot(near)
+	return freeSlot(near, columns(open))
 }
 
-// freeSlot finds the first grid cell that no placed note overlaps.
-func freeSlot(layout map[string]Rect) Rect {
-	const w, h, gap, cols = 300, 220, 24, 4
+// columns is how many notes to put side by side, so that a canvas grows about
+// as wide as a screen is and not into an ever longer strip.
+func columns(notes int) int {
+	return max(4, int(math.Ceil(math.Sqrt(float64(notes)*1.3))))
+}
+
+// freeSlot finds the first cell in a grid of cols columns that no placed note overlaps.
+func freeSlot(layout map[string]Rect, cols int) Rect {
+	const w, h, gap = 300, 220, 24
 	for i := 0; ; i++ {
 		r := Rect{X: float64(i%cols) * (w + gap), Y: float64(i/cols) * (h + gap), W: w, H: h}
 		free := true

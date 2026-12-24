@@ -196,25 +196,50 @@ func cmdTidy(a args) error {
 	if err != nil {
 		return err
 	}
-	notes, layout, err := s.Board(author(""))
-	if err != nil {
-		return err
-	}
 	in := ""
 	if len(a.pos) == 1 {
+		notes, err := s.List()
+		if err != nil {
+			return err
+		}
 		f, err := findFolder(a.pos[0], notes)
 		if err != nil {
 			return err
 		}
 		in = f.ID
 	}
-	folders := folderIDs(notes)
+	was, err := s.tidy(in)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("tidied %d notes\n", len(was))
+	return nil
+}
+
+// tidy lays out the top of the board, or a folder, in rows again: folders
+// first, then what is open in the order it was, then the finished tasks, which
+// leave the canvas and would leave holes among the rest. It returns where the
+// notes were.
+func (s Store) tidy(in string) (map[string]Rect, error) {
+	notes, layout, err := s.Board(author(""))
+	if err != nil {
+		return nil, err
+	}
+	folders, open, was := folderIDs(notes), 0, map[string]Rect{}
 	notes = slices.DeleteFunc(notes, func(n Note) bool { return home(n, folders) != in })
+	for _, n := range notes {
+		was[n.ID] = layout[n.ID]
+		if !n.finished() {
+			open++
+		}
+	}
 	slices.SortStableFunc(notes, func(x, y Note) int {
 		a, b := layout[x.ID], layout[y.ID]
-		return cmp.Or(cmp.Compare(boolInt(y.isFolder()), boolInt(x.isFolder())), cmp.Compare(a.Y, b.Y), cmp.Compare(a.X, b.X))
+		return cmp.Or(cmp.Compare(boolInt(y.isFolder()), boolInt(x.isFolder())), cmp.Compare(boolInt(x.finished()), boolInt(y.finished())),
+			cmp.Compare(a.Y, b.Y), cmp.Compare(a.X, b.X))
 	})
-	const gap, cols = 24, 4
+	const gap = 24
+	cols := columns(open)
 	var x, y, rowH float64
 	for i, n := range notes {
 		if i > 0 && i%cols == 0 {
@@ -225,11 +250,7 @@ func cmdTidy(a args) error {
 		layout[n.ID] = r
 		x, rowH = x+r.W+gap, max(rowH, r.H)
 	}
-	if err := s.SaveLayout(layout); err != nil {
-		return err
-	}
-	fmt.Printf("tidied %d notes\n", len(notes))
-	return nil
+	return was, s.SaveLayout(layout)
 }
 
 // cmdMove puts notes in a folder, or back at the top of the board with "/".

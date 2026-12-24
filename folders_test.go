@@ -1,8 +1,10 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A folder holds the notes that name it, on a canvas of its own, takes names
@@ -47,5 +49,40 @@ func TestEveryCommandTakesAs(t *testing.T) {
 		if err := run([]string{cmd, "--as", "claude"}); err != nil {
 			t.Fatalf("fusen %s --as claude: %v", cmd, err)
 		}
+	}
+}
+
+// Tidying leaves no holes where finished tasks were, keeps the order, and says where everything was.
+func TestTidy(t *testing.T) {
+	s := testBoard(t)
+	layout := map[string]Rect{}
+	for i := range 40 {
+		n := Note{ID: fmt.Sprintf("n%02d", i), Title: "x"}
+		if i%2 == 1 {
+			n.Task, n.Finished = "done", time.Now()
+		}
+		save(t, s, n)
+		layout[n.ID] = Rect{X: 10, Y: float64(i) * 300, W: 300, H: 220}
+	}
+	if err := s.SaveLayout(layout); err != nil {
+		t.Fatal(err)
+	}
+	was, err := s.tidy("")
+	if err != nil || was["n39"] != layout["n39"] {
+		t.Fatalf("it was at %v, %v", was["n39"], err)
+	}
+	now, err := s.Layout()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 20 open notes make rows of 6, in the order they were in.
+	cols := columns(20)
+	for i := range 20 {
+		if got, want := now[fmt.Sprintf("n%02d", i*2)], (Rect{X: float64(i%cols) * 324, Y: float64(i/cols) * 244, W: 300, H: 220}); got != want {
+			t.Errorf("open note %d is at %v, want %v", i, got, want)
+		}
+	}
+	if cols != 6 || columns(1) != 4 || columns(55) != 9 {
+		t.Errorf("%d, %d and %d columns", cols, columns(1), columns(55))
 	}
 }
