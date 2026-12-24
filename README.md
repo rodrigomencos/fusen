@@ -22,7 +22,7 @@ A board of sticky notes that lives in your project, kept by you and your agents.
 | You have to ask each agent what changed while you were away. | `fusen log --new` lists what changed since you, or that agent's session, last looked. |
 | Every session starts by reading the whole board, and the board grows every week. | `fusen brief` is one short look: what changed, what waits on the agent, its tasks, and what is ready to take. It stays a few lines long on any board. |
 | A finished task leaves steps for you that nobody sees again. | `fusen todo` lists every unticked checklist line on the board, those of finished tasks included. |
-| A busy board turns into a wall of notes nobody can scan. | Folders gather one project or theme each. The top of the board shows a folder as one card, with what it holds and whether anything in it needs you. |
+| A busy board turns into a wall of notes nobody can scan. | The overview groups it by what needs you, what is in progress and what is next, latest first. Folders gather one project or theme each, and show what they hold. |
 | The board drifts: numbered titles, notes nobody updates, tasks waiting on work that was called off. | `fusen doctor` reports what is out of order, each with the command that fixes it. |
 | An agent removes a note, or writes over one, that someone still needed. | What `rm` and replacing edits take away is kept for a month, and `fusen restore` brings it back. |
 | Shared context lives in a hosted tool, away from the code. | Notes are Markdown files in `.fusen/notes/`. They diff in git and travel with the repo. |
@@ -48,8 +48,40 @@ fusen            # the canvas, in the browser
 fusen tui        # the canvas, in the terminal
 ```
 
-Either one creates `.fusen/` on first run. On the canvas, double-click empty
-space for a new note and double-click a note to edit it.
+Either one creates `.fusen/` on first run. The browser has two views of the same
+notes:
+
+- **Overview** is for seeing what is going on, however large the board is.
+  Folders come first, then columns for what needs you, what is in progress, up
+  next and notes, latest change first. What needs you and what is in progress
+  shows from every folder. Click a card to read the whole note and its replies
+  beside it, or a label to see only what matches it.
+- **Canvas** is every note laid out, where you put it or in an order.
+  Double-click empty space for a new note and double-click a note to edit it.
+  Zoomed out, a card shows its title only, large enough to read, and **Fit**
+  shows every note.
+
+A board with more than 20 open notes opens in the overview. Once you pick a
+view, the browser remembers it.
+
+![The overview of a busy board: folders on top, then what needs you, what is in progress, what is up next, and notes](docs/overview.png)
+
+### Order on the canvas
+
+The menu beside **Fit** says how the canvas is laid out:
+
+- **My places**: where each note was put. A card you drag or resize lines up
+  with the ones near it; hold Option or Alt to move it freely. **Tidy** lays
+  the notes out in rows again, without holes, and **Undo** puts them back.
+- **By status**, **By label**, **Latest first** and **A to Z**: the canvas lays
+  itself out in groups, with a heading over each. A note that is added or
+  changes finds its group by itself, and a filter closes up around what
+  matches.
+
+An order is only a way to look, kept in your browser. It never changes the
+places, so **My places** is as you left it, and nobody else's canvas moves.
+
+![The same board on the canvas, by label: folders first, then a group with a heading for each label](docs/orders.png)
 
 A task that is done, failed or canceled leaves the canvas for the **Done**
 shelf, so the canvas shows only what is still in play. Notes keep their places: reopen a task
@@ -58,7 +90,7 @@ and it comes back where it was. In the browser:
 - **Done** lists finished tasks, latest first, each with its result. Click one
   to read the whole note, or **Reopen** it. A checkbox there keeps done tasks
   on the canvas instead.
-- **List** shows everything still open, as a list you can sort (newest, oldest,
+- **List**, on the canvas, shows everything still open, as a list you can sort (newest, oldest,
   last changed, title) and narrow to tasks or plain notes. Click a row to find
   the note on the canvas. The filter box narrows the list too.
 
@@ -136,7 +168,7 @@ fusen mv fix-acl audit-uploads security   # / takes them back out
 fusen mv --label crew-feed crew-feed      # a whole label at once
 fusen ls                                  # folders first, each with what it holds
 fusen ls security                         # what one folder holds
-fusen tidy                                # close the holes moved notes left
+fusen tidy                                # lay the canvas out in rows again
 ```
 
 ```
@@ -149,7 +181,8 @@ loose-idea  Loose idea    alex    2026-11-30 12:02
 fusen ls <folder> lists what a folder holds
 ```
 
-On the canvas a folder is a card with a tab. **Open** it, or double-click it,
+In the overview, click a folder to see only what it holds. On the canvas a
+folder is a card with a tab. **Open** it, or double-click it,
 for its own canvas; the name at the top left, Escape or the back button take you
 back. New notes go in the folder on show, and the editor moves a note to
 another one. From the top, **List**, **Done** and the filter cover every
